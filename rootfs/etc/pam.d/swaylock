@@ -1,0 +1,2 @@
+auth     required pam_exec.so expose_authtok quiet /usr/bin/koeda-panel verify-pin
+account  required pam_permit.so

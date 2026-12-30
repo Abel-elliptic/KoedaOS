@@ -1,0 +1,15 @@
+#!/bin/sh
+set -- --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 \
+  --password-store=basic --no-first-run --no-default-browser-check \
+  --log-level=3 --start-maximized --disable-breakpad --disk-cache-size=67108864
+mem=$(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo)
+# RAMが2GB未満なら、Chromiumの低メモリ用の設定を使う
+[ "$mem" -lt 1900000 ] && set -- "$@" --enable-low-end-device-mode
+cd /home/web && mkdir -p Downloads
+# 前回の電源断で残った、多重起動防止の印を消す
+rm -f .config/chromium/SingletonLock .config/chromium/SingletonSocket .config/chromium/SingletonCookie
+# 初回だけスプレッドシートを開く。2回目以降は前回の続きから
+[ -d .config/chromium/Default ] || set -- "$@" https://docs.google.com/spreadsheets/
+# 試験用の追加の指定(dev版だけが置く)
+[ -r /etc/koeda-browser.extra ] && set -- "$@" $(cat /etc/koeda-browser.extra)
+exec /usr/lib/chromium/chromium "$@"

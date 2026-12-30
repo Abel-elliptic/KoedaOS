@@ -1,0 +1,6 @@
+color=23312a
+font=BIZ UDPGothic
+indicator-radius=90
+indicator-thickness=10
+ignore-empty-password
+show-failed-attempts

@@ -1,0 +1,7 @@
+[Unit]
+Description=Mount USB storage %I
+After=koedad.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/koedad usb-mount %I

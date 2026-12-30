@@ -1,0 +1,8 @@
+# 名前と版はここだけで決める
+NAME=KoedaOS
+VERSION=1.0.0
+# storage.rs のSLOT_MBと合わせる
+SLOT_MB=1280
+ESP_MB=256
+# 更新の配布元(末尾に /update.json が付く)。鍵は build/keys/update.pub(16進)
+UPDATE_URL=https://github.com/Abel-elliptic/AxiomOS/releases/latest/download

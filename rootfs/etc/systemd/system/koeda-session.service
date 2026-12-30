@@ -1,0 +1,31 @@
+[Unit]
+Description=KoedaOS screen session
+After=systemd-logind.service koedad.service dbus.service
+Wants=systemd-logind.service
+Requires=koedad.service
+Conflicts=getty@tty1.service
+StartLimitIntervalSec=0
+
+[Service]
+User=koeda
+PAMName=koeda-session
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc
+Environment=XCURSOR_THEME=Adwaita XCURSOR_SIZE=24
+ExecStart=/usr/libexec/koeda-compositor
+Restart=always
+RestartSec=1
+OOMScoreAdjust=-800
+NoNewPrivileges=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

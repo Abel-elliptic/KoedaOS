@@ -1,0 +1,16 @@
+# 起動と基盤
+linux-image-amd64 initramfs-tools busybox zstd kmod intel-microcode
+systemd systemd-sysv systemd-resolved systemd-timesyncd systemd-zram-generator
+udev dbus dbus-user-session- libpam-systemd ca-certificates tzdata locales
+# 保存領域と導入
+cryptsetup-bin e2fsprogs dosfstools gdisk fdisk util-linux
+# 画面と日本語入力
+labwc swaylock swayidle wlopm wlr-randr xkb-data fcitx5 fcitx5-mozc
+libgl1-mesa-dri libegl1 libgles2 intel-media-va-driver i965-va-driver
+fonts-morisawa-bizud-gothic fonts-liberation fonts-noto-color-emoji
+# ブラウザ
+chromium chromium-l10n
+# 通信、音、Bluetooth
+iwd wireless-regdb bluez nftables alsa-utils
+firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-mediatek
+firmware-intel-sound firmware-sof-signed firmware-misc-nonfree

@@ -1,0 +1,10 @@
+#!/bin/sh
+# GPUの支援がない機器では、GLをCPUで真似るより速いpixmanで描く
+gpu=
+for d in /sys/class/drm/renderD*/device/driver; do
+  case $(basename "$(readlink -f "$d")") in
+    i915|xe|amdgpu|radeon|nouveau) gpu=1 ;;
+  esac
+done
+[ -n "$gpu" ] || export WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1
+exec /usr/bin/labwc -C /etc/xdg/labwc -s /usr/libexec/koeda-start

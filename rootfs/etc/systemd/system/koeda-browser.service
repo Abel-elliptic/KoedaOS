@@ -1,0 +1,43 @@
+[Unit]
+Description=KoedaOS browser
+After=koeda-session.service
+PartOf=koeda-session.service
+StartLimitIntervalSec=0
+
+[Service]
+User=web
+Group=web
+SupplementaryGroups=audio video render
+ExecStart=/usr/libexec/koeda-browser
+Restart=always
+RestartSec=1
+EnvironmentFile=/run/koeda/browser.env
+Environment=HOME=/home/web XDG_RUNTIME_DIR=/run/koeda-browser WAYLAND_DISPLAY=/run/koeda-web/wayland-0
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent NO_AT_BRIDGE=1 GTK_USE_PORTAL=0
+RuntimeDirectory=koeda-browser
+RuntimeDirectoryMode=0700
+KillMode=control-group
+TimeoutStopSec=5
+# ブラウザが乗っ取られても、管理機能・設定・ほかの利用者の領域に届かないようにする
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/home/web -/media
+InaccessiblePaths=/run/koeda /run/dbus /data -/home/koeda
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=char-alsa rw
+UMask=0077

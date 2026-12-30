@@ -1,0 +1,2 @@
+# USBの記憶装置だけを対象にし、起動ディスクはkoedad側で除く
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="koeda-usb@%k.service"

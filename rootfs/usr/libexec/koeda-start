@@ -1,0 +1,10 @@
+#!/bin/sh
+# labwcの中で最初に動く。解錠が済むまでブラウザは起動しない。
+until /usr/bin/koeda-ui greeter; do sleep 1; done
+export HOME=/home/koeda
+cd "$HOME" || exit 1
+/usr/bin/fcitx5 --disable=dbus,dbusfrontend,ibusfrontend,kimpanel,notifications,notificationitem,virtualkeyboard,xcb,xim,cloudpinyin --verbose=default=2 &
+while :; do
+  /usr/bin/koeda-panel
+  sleep 1
+done

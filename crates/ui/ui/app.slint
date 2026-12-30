@@ -1,0 +1,384 @@
+import { Button, LineEdit, ComboBox, Slider, CheckBox, ScrollView, ProgressIndicator, VerticalBox, HorizontalBox, Switch } from "std-widgets.slint";
+
+export global Tr {
+    in-out property <bool> ja: true;
+    pure public function t(j: string, e: string) -> string { return ja ? j : e; }
+}
+
+export global Look {
+    out property <color> ink: #23312a;
+    out property <color> sub: #5d6b63;
+    out property <color> leaf: #2f7d4f;
+    out property <color> paper: #f6f8f5;
+    out property <color> line: #d7dfd8;
+    out property <color> bad: #b3261e;
+}
+
+export struct NetRow { ssid: string, secure: bool, known: bool, connected: bool, signal: int, supported: bool }
+export struct BtRow { address: string, name: string, paired: bool, connected: bool }
+
+component Txt inherits Text { color: Look.ink; font-size: 15px; wrap: word-wrap; }
+component Title inherits Text { color: Look.ink; font-size: 24px; font-weight: 700; wrap: word-wrap; }
+component Note inherits Text { color: Look.sub; font-size: 13px; wrap: word-wrap; }
+
+component Choice inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: title;
+    accessible-action-default => { root.clicked(); }
+    border-radius: 8px;
+    border-width: fs.has-focus ? 3px : 1px;
+    border-color: fs.has-focus || ta.has-hover ? Look.leaf : Look.line;
+    background: ta.pressed ? #e4eee7 : white;
+    opacity: enabled ? 1 : 0.5;
+    min-height: 64px;
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } mouse-cursor: pointer; }
+    VerticalLayout {
+        padding: 12px; spacing: 4px; alignment: center;
+        Text { text: root.title; color: Look.ink; font-size: 17px; font-weight: 700; }
+        if root.note != "": Note { text: root.note; }
+    }
+}
+
+component WifiList inherits VerticalLayout {
+    in property <[NetRow]> networks;
+    in property <bool> busy;
+    callback rescan();
+    callback connect(string, string);
+    callback forget(string);
+    in-out property <NetRow> chosen;
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Txt { text: root.busy ? Tr.t("確認しています…", "Working…") : Tr.t("接続するWi-Fiを選んでください", "Choose a Wi-Fi network"); vertical-alignment: center; horizontal-stretch: 1; }
+        Button { text: Tr.t("再検索", "Rescan"); enabled: !root.busy; clicked => { root.rescan(); } }
+    }
+    ScrollView {
+        min-height: 160px;
+        VerticalLayout {
+            alignment: start; spacing: 4px; padding-right: 12px;
+            for n in root.networks: Rectangle {
+                height: 40px; border-radius: 6px;
+                border-width: 1px;
+                border-color: root.chosen.ssid == n.ssid ? Look.leaf : Look.line;
+                background: n.connected ? #e4eee7 : white;
+                TouchArea { clicked => { root.chosen = n; pass.text = ""; } }
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; spacing: 8px;
+                    Txt { text: n.ssid; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
+                    Note { text: (n.connected ? Tr.t("接続中 ", "Connected ") : "") + (n.supported ? (n.secure ? "" : Tr.t("暗号化なし ", "Open ")) : Tr.t("非対応 ", "Unsupported ")) + n.signal + "%"; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+    if root.chosen.ssid != "" && root.chosen.supported: HorizontalLayout {
+        spacing: 8px;
+        if root.chosen.connected || root.chosen.known: Button { text: Tr.t("この接続を忘れる", "Forget"); enabled: !root.busy; clicked => { root.forget(root.chosen.ssid); } }
+        if !root.chosen.connected && root.chosen.secure && !root.chosen.known: Txt { text: Tr.t("パスワード", "Password"); vertical-alignment: center; }
+    }
+    pass := LineEdit {
+        visible: root.chosen.ssid != "" && root.chosen.supported && !root.chosen.connected && root.chosen.secure && !root.chosen.known;
+        input-type: password;
+        accepted => { root.connect(root.chosen.ssid, self.text); }
+    }
+    Button {
+        visible: root.chosen.ssid != "" && root.chosen.supported && !root.chosen.connected;
+        primary: true; enabled: !root.busy;
+        text: Tr.t("接続する", "Connect");
+        clicked => { root.connect(root.chosen.ssid, pass.text); }
+    }
+}
+
+export component Greeter inherits Window {
+    title: "KoedaOS";
+    background: Look.paper;
+    preferred-width: 1280px; preferred-height: 720px;
+    default-font-family: "BIZ UDPGothic";
+
+    in-out property <string> step: "wait";
+    in-out property <string> error;
+    in-out property <bool> busy;
+    in property <bool> removable;
+    in property <[string]> disks;
+    in property <float> progress: -1;
+    in property <[NetRow]> networks;
+    in property <string> version;
+
+    callback choose-lang(string);
+    callback choose-keymap(string);
+    callback choose-mode(string);
+    callback set-pin(string, string);
+    callback unlock(string);
+    callback install(int);
+    callback wifi-rescan();
+    callback wifi-connect(string, string);
+    callback wifi-forget(string);
+    callback finish();
+    callback power(string);
+
+    changed step => { root.error = ""; }
+
+    VerticalLayout {
+        padding: 24px;
+        HorizontalLayout {
+            Text { text: "KoedaOS"; color: Look.leaf; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+            Note { text: root.version; vertical-alignment: center; }
+        }
+        HorizontalLayout {
+            alignment: center;
+            vertical-stretch: 1;
+            VerticalLayout {
+                preferred-width: 560px; max-width: 560px;
+                alignment: center;
+                spacing: 14px;
+
+                if step == "wait": Title { text: Tr.t("準備しています…", "Getting ready…"); horizontal-alignment: center; }
+
+                if step == "lang": Title { text: "言語 / Language"; }
+                if step == "lang": Choice { title: "日本語"; clicked => { root.choose-lang("ja"); } }
+                if step == "lang": Choice { title: "English"; clicked => { root.choose-lang("en"); } }
+
+                if step == "keymap": Title { text: Tr.t("キーボードの配列", "Keyboard layout"); }
+                if step == "keymap": Choice { title: Tr.t("日本語配列(JIS)", "Japanese (JIS)"); note: Tr.t("「半角/全角」キーがある", "Has a 半角/全角 key"); clicked => { root.choose-keymap("jp"); } }
+                if step == "keymap": Choice { title: Tr.t("英語配列(US)", "US"); note: Tr.t("「半角/全角」キーがない", "No 半角/全角 key"); clicked => { root.choose-keymap("us"); } }
+
+                if step == "mode": Title { text: Tr.t("使い方を選んでください", "How do you want to use KoedaOS?"); }
+                if step == "mode": Choice { title: Tr.t("保存せずに試す", "Try without saving"); note: Tr.t("電源を切ると、ログインや設定はすべて消えます", "Sign-ins and settings are erased at power off"); enabled: !busy; clicked => { root.choose-mode("try"); } }
+                if step == "mode": Choice { title: Tr.t("この機器に入れる", "Install on this device"); note: Tr.t("内蔵ストレージの中身をすべて消して導入します", "Erases everything on the internal storage"); enabled: !busy; clicked => { root.choose-mode("install"); } }
+                if step == "mode": Choice { title: Tr.t("このUSBに保存して使う", "Keep using this USB drive"); note: Tr.t("ログインや設定をUSBの中に暗号化して保存します", "Stores your data encrypted on the USB drive"); enabled: !busy; clicked => { root.choose-mode("usb"); } }
+
+                if step == "disk": Title { text: Tr.t("導入先を選んでください", "Choose where to install"); }
+                if step == "disk" && disks.length == 0: Txt { text: Tr.t("導入できる内蔵ストレージが見つかりません(4GB以上が必要です)。", "No suitable internal storage was found (4 GB or more is needed)."); }
+                if step == "disk" && disks.length > 0: VerticalLayout {
+                    spacing: 14px;
+                    combo := ComboBox { model: root.disks; current-index: 0; enabled: !busy; selected => { agree.checked = false; } }
+                    agree := CheckBox { text: Tr.t("選んだストレージの中身がすべて消えることを確認しました", "I understand that everything on it will be erased"); enabled: !busy; }
+                    if root.progress >= 0: ProgressIndicator { progress: root.progress; height: 8px; }
+                    if root.progress >= 0: Note { text: Tr.t("導入中です。電源を切らないでください。", "Installing. Do not turn off the power."); }
+                    Button { primary: true; enabled: agree.checked && !busy; text: Tr.t("消して導入する", "Erase and install"); clicked => { root.install(combo.current-index); } }
+                }
+                if step == "disk": Button { text: Tr.t("戻る", "Back"); enabled: !busy; clicked => { root.step = "mode"; } }
+
+                if step == "installed": Title { text: Tr.t("導入が終わりました", "Installation finished"); }
+                if step == "installed": Txt { text: Tr.t("電源が切れたらUSBメモリを抜き、もう一度電源を入れてください。", "After the device turns off, remove the USB drive and turn it on again."); }
+                if step == "installed": Button { primary: true; text: Tr.t("電源を切る", "Turn off"); clicked => { root.power("off"); } }
+
+                if step == "newpin": Title { text: Tr.t("PINを決めてください", "Create a PIN"); }
+                if step == "newpin": Txt { text: Tr.t("6文字以上。文字や記号も使えます。紛失や盗難に備えるなら、数字だけより長い言葉が安全です。忘れると、保存した内容は取り戻せません。", "At least 6 characters; letters and symbols are allowed. A longer phrase protects a lost device better than digits. If you forget it, your data cannot be recovered."); }
+                if step == "newpin": VerticalLayout {
+                    spacing: 10px;
+                    p1 := LineEdit { input-type: password; placeholder-text: Tr.t("PIN", "PIN"); enabled: !busy; accepted => { p2.focus(); } init => { self.focus(); } }
+                    p2 := LineEdit { input-type: password; placeholder-text: Tr.t("もう一度", "Again"); enabled: !busy; accepted => { root.set-pin(p1.text, p2.text); } }
+                    Button { primary: true; enabled: !busy; text: busy ? Tr.t("作成しています…", "Creating…") : Tr.t("決定", "OK"); clicked => { root.set-pin(p1.text, p2.text); } }
+                }
+
+                if step == "pin": Title { text: Tr.t("PINを入力してください", "Enter your PIN"); horizontal-alignment: center; }
+                if step == "pin": VerticalLayout {
+                    spacing: 10px;
+                    up := LineEdit { input-type: password; enabled: !busy; accepted => { root.unlock(self.text); self.text = ""; } init => { self.focus(); } }
+                    Button { primary: true; enabled: !busy; text: busy ? Tr.t("解錠しています…", "Unlocking…") : Tr.t("解錠", "Unlock"); clicked => { root.unlock(up.text); up.text = ""; } }
+                }
+
+                if step == "wifi": Title { text: "Wi-Fi"; }
+                if step == "wifi": WifiList {
+                    networks: root.networks; busy: root.busy;
+                    rescan => { root.wifi-rescan(); }
+                    connect(s, p) => { root.wifi-connect(s, p); }
+                    forget(s) => { root.wifi-forget(s); }
+                }
+                if step == "wifi": Button { text: Tr.t("あとで設定する", "Skip for now"); enabled: !busy; clicked => { root.finish(); } }
+
+                if error != "": Text { text: root.error; color: Look.bad; font-size: 15px; wrap: word-wrap; }
+            }
+        }
+        HorizontalLayout {
+            alignment: end; spacing: 8px;
+            Button { text: Tr.t("再起動", "Restart"); enabled: !busy; clicked => { root.power("reboot"); } }
+            Button { text: Tr.t("電源を切る", "Turn off"); enabled: !busy; clicked => { root.power("off"); } }
+        }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    height: 40px; border-radius: 6px;
+    background: active ? #dcebe1 : ta.has-hover ? #ecf2ed : transparent;
+    fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } return reject; } }
+    if fs.has-focus: Rectangle { border-width: 2px; border-color: Look.leaf; border-radius: 6px; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Text { x: 12px; text: root.text; color: Look.ink; font-size: 15px; font-weight: root.active ? 700 : 400; vertical-alignment: center; height: 100%; }
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px; min-height: 36px;
+    Txt { text: root.label; width: 130px; vertical-alignment: center; }
+    @children
+}
+
+export component SettingsWindow inherits Window {
+    title: Tr.t("設定", "Settings");
+    background: Look.paper;
+    preferred-width: 760px; preferred-height: 540px;
+    min-width: 560px; min-height: 420px;
+    default-font-family: "BIZ UDPGothic";
+
+    in-out property <string> page: "wifi";
+    in-out property <string> message;
+    in-out property <bool> message-bad;
+    in-out property <bool> busy;
+    in property <bool> ephemeral;
+    in property <bool> removable;
+
+    in property <[NetRow]> networks;
+    in property <bool> wired;
+    in property <[BtRow]> devices;
+    in property <string> passkey;
+    in-out property <bool> bluetooth;
+
+    in-out property <int> lang-index;
+    in-out property <int> keymap-index;
+    in-out property <int> tz-index;
+    in property <[string]> timezones;
+    in-out property <int> scale-index;
+    in-out property <int> lock-index;
+    in-out property <int> card-index;
+    in property <[string]> cards;
+    in-out property <float> volume;
+    in-out property <float> brightness: -1;
+
+    in property <string> version;
+    in property <string> memory;
+    in property <string> disk;
+    in property <string> update-ready;
+    in property <float> progress: -1;
+    in property <bool> usb;
+
+    callback open-page(string);
+    callback save();
+    callback wifi-rescan();
+    callback wifi-connect(string, string);
+    callback wifi-forget(string);
+    callback bt-scan();
+    callback bt-pair(string);
+    callback bt-remove(string);
+    callback set-brightness(float);
+    callback change-pin(string, string, string);
+    callback reset(string);
+    callback update();
+    callback eject();
+    callback lock();
+    callback power(string);
+
+    HorizontalLayout {
+        Rectangle {
+            width: 180px; background: white;
+            VerticalLayout {
+                padding: 12px; spacing: 4px; alignment: start;
+                for p in [
+                    { id: "wifi", name: "Wi-Fi" },
+                    { id: "bluetooth", name: "Bluetooth" },
+                    { id: "screen", name: Tr.t("画面と音", "Display & sound") },
+                    { id: "region", name: Tr.t("言語と時刻", "Language & time") },
+                    { id: "pin", name: Tr.t("PINとロック", "PIN & lock") },
+                    { id: "about", name: Tr.t("更新と情報", "Updates & info") },
+                    { id: "power", name: Tr.t("電源", "Power") },
+                ]: Tab { text: p.name; active: root.page == p.id; clicked => { root.message = ""; root.page = p.id; root.open-page(p.id); } }
+            }
+        }
+        VerticalLayout {
+            padding: 20px; spacing: 12px;
+
+            if page == "wifi": Title { text: "Wi-Fi"; }
+            if page == "wifi" && wired: Txt { text: Tr.t("有線で接続しています。", "Connected by cable."); }
+            if page == "wifi": WifiList {
+                vertical-stretch: 1;
+                networks: root.networks; busy: root.busy;
+                rescan => { root.wifi-rescan(); }
+                connect(s, p) => { root.wifi-connect(s, p); }
+                forget(s) => { root.wifi-forget(s); }
+            }
+
+            if page == "bluetooth": Title { text: "Bluetooth"; }
+            if page == "bluetooth": Switch { text: Tr.t("Bluetoothを使う", "Use Bluetooth"); checked <=> root.bluetooth; enabled: !busy; toggled => { root.save(); } }
+            if page == "bluetooth": Note { text: Tr.t("キーボードとマウス向けです。使わないときは切っておくと、メモリの節約になります。", "For keyboards and mice. Leave it off to save memory."); }
+            if page == "bluetooth" && passkey != "": Title { text: Tr.t("相手のキーボードで入力: ", "Type on the keyboard: ") + root.passkey; }
+            if page == "bluetooth" && bluetooth: Button { text: busy ? Tr.t("探しています…", "Searching…") : Tr.t("機器を探す", "Search"); enabled: !busy; clicked => { root.bt-scan(); } }
+            if page == "bluetooth" && bluetooth: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start; spacing: 4px; padding-right: 12px;
+                    for d in root.devices: HorizontalLayout {
+                        spacing: 8px;
+                        Txt { text: d.name + (d.connected ? Tr.t("(接続中)", " (connected)") : ""); vertical-alignment: center; horizontal-stretch: 1; }
+                        Button { text: Tr.t("接続", "Connect"); enabled: !busy && !d.connected; clicked => { root.bt-pair(d.address); } }
+                        if d.paired: Button { text: Tr.t("削除", "Remove"); enabled: !busy; clicked => { root.bt-remove(d.address); } }
+                    }
+                }
+            }
+
+            if page == "screen": Title { text: Tr.t("画面と音", "Display & sound"); }
+            if page == "screen": Row { label: Tr.t("表示の大きさ", "Scale"); ComboBox { model: ["100%", "125%", "150%", "175%", "200%"]; current-index <=> root.scale-index; selected => { root.save(); } } }
+            if page == "screen" && brightness >= 0: Row { label: Tr.t("明るさ", "Brightness"); Slider { minimum: 5; maximum: 100; value <=> root.brightness; released(v) => { root.set-brightness(v); } } }
+            if page == "screen": Row { label: Tr.t("音量", "Volume"); Slider { minimum: 0; maximum: 100; value <=> root.volume; released => { root.save(); } } }
+            if page == "screen" && cards.length > 0: Row { label: Tr.t("音の出力先", "Output"); ComboBox { model: root.cards; current-index <=> root.card-index; selected => { root.save(); } } }
+            if page == "screen" && cards.length == 0: Note { text: Tr.t("音の出力先が見つかりません。", "No sound output was found."); }
+            if page == "screen": Note { text: Tr.t("出力先の変更は、ブラウザを開き直すと反映されます。", "Reopen the browser to use a new output."); }
+
+            if page == "region": Title { text: Tr.t("言語と時刻", "Language & time"); }
+            if page == "region": Row { label: Tr.t("言語", "Language"); ComboBox { model: ["日本語", "English"]; current-index <=> root.lang-index; selected => { root.save(); } } }
+            if page == "region": Row { label: Tr.t("キーボード", "Keyboard"); ComboBox { model: [Tr.t("日本語配列(JIS)", "Japanese (JIS)"), Tr.t("英語配列(US)", "US")]; current-index <=> root.keymap-index; selected => { root.save(); } } }
+            if page == "region": Row { label: Tr.t("時間帯", "Time zone"); ComboBox { model: root.timezones; current-index <=> root.tz-index; selected => { root.save(); } } }
+            if page == "region": Note { text: Tr.t("日本語入力の切り替えは「半角/全角」か Ctrl+Space です。言語と時間帯は、ブラウザを開き直すとブラウザにも反映されます。", "Press Ctrl+Space to switch Japanese input. Reopen the browser to apply language and time zone."); }
+
+            if page == "pin": Title { text: Tr.t("PINとロック", "PIN & lock"); }
+            if page == "pin" && ephemeral: Txt { text: Tr.t("保存せずに試しているので、PINとロックは使えません。", "PIN and lock are not available while trying without saving."); }
+            if page == "pin" && !ephemeral: Row { label: Tr.t("自動ロック", "Auto lock"); ComboBox { model: [Tr.t("5分", "5 min"), Tr.t("10分", "10 min"), Tr.t("30分", "30 min"), Tr.t("しない", "Never")]; current-index <=> root.lock-index; selected => { root.save(); } } }
+            if page == "pin" && !ephemeral: VerticalLayout {
+                spacing: 8px;
+                Txt { text: Tr.t("PINの変更", "Change PIN"); font-weight: 700; }
+                o := LineEdit { input-type: password; placeholder-text: Tr.t("今のPIN", "Current PIN"); enabled: !busy; }
+                n1 := LineEdit { input-type: password; placeholder-text: Tr.t("新しいPIN(6文字以上)", "New PIN (6 or more)"); enabled: !busy; }
+                n2 := LineEdit { input-type: password; placeholder-text: Tr.t("新しいPINをもう一度", "New PIN again"); enabled: !busy; }
+                HorizontalLayout { alignment: start; Button { text: busy ? Tr.t("変更しています…", "Changing…") : Tr.t("変更する", "Change"); enabled: !busy; clicked => { root.change-pin(o.text, n1.text, n2.text); o.text = ""; n1.text = ""; n2.text = ""; } } }
+            }
+
+            if page == "about": Title { text: Tr.t("更新と情報", "Updates & info"); }
+            if page == "about": Txt { text: "KoedaOS " + root.version + "\n" + Tr.t("メモリ: ", "Memory: ") + root.memory + (root.disk == "" ? "" : "\n" + Tr.t("保存領域の空き: ", "Free storage: ") + root.disk); }
+            if page == "about" && update-ready != "": Txt { text: Tr.t("版 ", "Version ") + root.update-ready + Tr.t(" の準備ができました。再起動すると切り替わります。", " is ready. Restart to switch to it."); color: Look.leaf; font-weight: 700; }
+            if page == "about" && progress >= 0: ProgressIndicator { progress: root.progress; height: 8px; }
+            if page == "about": HorizontalLayout { alignment: start; Button { text: Tr.t("更新を確認する", "Check for updates"); enabled: !busy && !ephemeral; clicked => { root.update(); } } }
+            if page == "about" && usb: HorizontalLayout { alignment: start; Button { text: Tr.t("USBメモリを取り外す", "Eject USB drive"); enabled: !busy; clicked => { root.eject(); } } }
+            if page == "about" && !ephemeral: VerticalLayout {
+                spacing: 8px;
+                Txt { text: Tr.t("すべて消して初期状態に戻す", "Erase everything"); font-weight: 700; }
+                Note { text: Tr.t("ログイン、ダウンロードしたファイル、Wi-Fiの設定が消え、元に戻せません。", "Sign-ins, downloads and Wi-Fi settings are erased for good."); }
+                rp := LineEdit { input-type: password; placeholder-text: Tr.t("今のPIN", "Current PIN"); enabled: !busy; }
+                HorizontalLayout { alignment: start; spacing: 12px; ok := CheckBox { text: Tr.t("消えることを確認しました", "I understand"); } Button { text: Tr.t("すべて消す", "Erase"); enabled: ok.checked && !busy; clicked => { root.reset(rp.text); rp.text = ""; } } }
+            }
+
+            if page == "power": Title { text: Tr.t("電源", "Power"); }
+            if page == "power" && !ephemeral: Choice { title: Tr.t("画面をロック", "Lock"); clicked => { root.lock(); } }
+            if page == "power": Choice { title: Tr.t("再起動", "Restart"); clicked => { root.power("reboot"); } }
+            if page == "power": Choice { title: Tr.t("電源を切る", "Turn off"); clicked => { root.power("off"); } }
+
+            if message != "": Text { text: root.message; color: root.message-bad ? Look.bad : Look.leaf; font-size: 15px; wrap: word-wrap; }
+            if page != "wifi" && page != "bluetooth": Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

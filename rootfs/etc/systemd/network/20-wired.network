@@ -1,0 +1,20 @@
+[Match]
+Name=en* eth*
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+DHCP=yes
+LLMNR=no
+MulticastDNS=no
+IPv6PrivacyExtensions=yes
+
+[DHCPv4]
+ClientIdentifier=mac
+RouteMetric=100
+SendHostname=no
+UseDomains=no
+
+[IPv6AcceptRA]
+RouteMetric=100

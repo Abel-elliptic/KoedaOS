@@ -1,0 +1,49 @@
+{
+  "HomepageLocation": "https://docs.google.com/spreadsheets/",
+  "HomepageIsNewTabPage": false,
+  "ShowHomeButton": true,
+  "BackgroundModeEnabled": false,
+  "HighEfficiencyModeEnabled": true,
+  "MemorySaverModeSavings": 2,
+  "PrintingEnabled": false,
+  "VideoCaptureAllowed": false,
+  "AudioCaptureAllowed": false,
+  "ScreenCaptureAllowed": false,
+  "ExtensionInstallBlocklist": [
+    "*"
+  ],
+  "MetricsReportingEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "PromotionsEnabled": false,
+  "NetworkPredictionOptions": 2,
+  "DefaultWebUsbGuardSetting": 2,
+  "DefaultSerialGuardSetting": 2,
+  "DefaultWebBluetoothGuardSetting": 2,
+  "DefaultWebHidGuardSetting": 2,
+  "HttpsOnlyMode": "allowed",
+  "HttpsUpgradesEnabled": true,
+  "DownloadDirectory": "/home/web/Downloads",
+  "NewTabPageLocation": "about:blank",
+  "BookmarkBarEnabled": true,
+  "ManagedBookmarks": [
+    {
+      "toplevel_name": "Google"
+    },
+    {
+      "name": "スプレッドシート",
+      "url": "https://docs.google.com/spreadsheets/"
+    },
+    {
+      "name": "ドライブ",
+      "url": "https://drive.google.com/"
+    },
+    {
+      "name": "Apps Script",
+      "url": "https://script.google.com/home"
+    },
+    {
+      "name": "USBメモリの中身",
+      "url": "file:///media/"
+    }
+  ]
+}

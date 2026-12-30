@@ -1,0 +1,33 @@
+# 起動したESPと同じディスクから、読み取り専用のシステム領域を開く
+mountroot() {
+	esp= slot=a
+	for x in $(cat /proc/cmdline); do
+		case $x in
+		koeda.esp=*) esp=$(echo "${x#koeda.esp=}" | tr 'A-F' 'a-f') ;;
+		koeda.slot=b) slot=b ;;
+		esac
+	done
+	[ $slot = b ] && n=4 || n=3
+	i=0
+	while [ ! -e "/dev/disk/by-partuuid/$esp" ]; do
+		i=$((i + 1))
+		[ $i -gt 300 ] && panic "KoedaOS: boot disk not found"
+		sleep 0.1
+	done
+	name=$(basename "$(readlink -f "/dev/disk/by-partuuid/$esp")")
+	disk=$(dirname "$(readlink -f "/sys/class/block/$name")")
+	root=
+	for p in "$disk"/*/partition; do
+		[ "$(cat "$p")" = $n ] && root=$(basename "$(dirname "$p")")
+	done
+	[ -n "$root" ] || panic "KoedaOS: system partition not found"
+	modprobe squashfs; modprobe overlay
+	mkdir -p /run/koeda-ro /run/koeda-rw
+	mount -t squashfs -o ro,nodev "/dev/$root" /run/koeda-ro || panic "KoedaOS: system partition is damaged"
+	mount -t tmpfs -o size=96m,mode=0755,nodev,nosuid tmpfs /run/koeda-rw
+	mkdir /run/koeda-rw/up /run/koeda-rw/work
+	mount -t overlay -o lowerdir=/run/koeda-ro,upperdir=/run/koeda-rw/up,workdir=/run/koeda-rw/work overlay "$rootmnt" || panic "KoedaOS: cannot mount root"
+}
+mount_top() { :; }
+mount_premount() { :; }
+mount_bottom() { :; }

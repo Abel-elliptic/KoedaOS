@@ -1,0 +1,27 @@
+[Unit]
+Description=KoedaOS management daemon
+After=systemd-udevd.service dbus.service
+Before=koeda-session.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/libexec/koedad
+Restart=always
+RestartSec=1
+RuntimeDirectory=koeda
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+OOMScoreAdjust=-900
+# マウントを全体に見せる必要があるため、ファイルシステムの隔離は使えない
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_ALG
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_IPC_LOCK CAP_SYS_RAWIO CAP_MKNOD CAP_KILL CAP_SYS_RESOURCE CAP_SYS_NICE
+
+[Install]
+WantedBy=multi-user.target
