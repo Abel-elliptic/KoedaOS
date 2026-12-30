@@ -6,11 +6,11 @@ export global Tr {
 }
 
 export global Look {
-    out property <color> ink: #23312a;
-    out property <color> sub: #5d6b63;
-    out property <color> leaf: #2f7d4f;
-    out property <color> paper: #f6f8f5;
-    out property <color> line: #d7dfd8;
+    out property <color> ink: #1a1a1a;
+    out property <color> sub: #5c5c5c;
+    out property <color> leaf: #1a1a1a;
+    out property <color> paper: #f7f7f7;
+    out property <color> line: #d4d4d4;
     out property <color> bad: #b3261e;
 }
 
@@ -32,7 +32,7 @@ component Choice inherits Rectangle {
     border-radius: 8px;
     border-width: fs.has-focus ? 3px : 1px;
     border-color: fs.has-focus || ta.has-hover ? Look.leaf : Look.line;
-    background: ta.pressed ? #e4eee7 : white;
+    background: ta.pressed ? #e8e8e8 : white;
     opacity: enabled ? 1 : 0.5;
     min-height: 64px;
     fs := FocusScope {
@@ -71,7 +71,7 @@ component WifiList inherits VerticalLayout {
                 height: 40px; border-radius: 6px;
                 border-width: 1px;
                 border-color: root.chosen.ssid == n.ssid ? Look.leaf : Look.line;
-                background: n.connected ? #e4eee7 : white;
+                background: n.connected ? #e8e8e8 : white;
                 TouchArea { clicked => { root.chosen = n; pass.text = ""; } }
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px; spacing: 8px;
@@ -101,7 +101,8 @@ component WifiList inherits VerticalLayout {
 
 export component Greeter inherits Window {
     title: "KoedaOS";
-    background: Look.paper;
+    background: #1b1b1b;
+    in property <image> wallpaper;
     preferred-width: 1280px; preferred-height: 720px;
     default-font-family: "BIZ UDPGothic";
 
@@ -128,17 +129,22 @@ export component Greeter inherits Window {
 
     changed step => { root.error = ""; }
 
+    Image { width: 100%; height: 100%; source: root.wallpaper; image-fit: cover; }
     VerticalLayout {
-        padding: 24px;
+        padding: 28px;
         HorizontalLayout {
-            Text { text: "KoedaOS"; color: Look.leaf; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
-            Note { text: root.version; vertical-alignment: center; }
+            Image { source: @image-url("logo-white.png"); height: 56px; width: 530px * 56 / 160; }
+            Rectangle { horizontal-stretch: 1; }
+            Note { text: root.version; color: white; }
         }
         HorizontalLayout {
-            alignment: center;
+            alignment: end;
             vertical-stretch: 1;
-            VerticalLayout {
-                preferred-width: 560px; max-width: 560px;
+            VerticalLayout { alignment: center; Rectangle {
+                width: 560px;
+                background: Look.paper; border-radius: 12px;
+                VerticalLayout {
+                padding: 28px;
                 alignment: center;
                 spacing: 14px;
 
@@ -199,7 +205,8 @@ export component Greeter inherits Window {
                 if step == "wifi": Button { text: Tr.t("あとで設定する", "Skip for now"); enabled: !busy; clicked => { root.finish(); } }
 
                 if error != "": Text { text: root.error; color: Look.bad; font-size: 15px; wrap: word-wrap; }
-            }
+                }
+            } }
         }
         HorizontalLayout {
             alignment: end; spacing: 8px;
@@ -217,7 +224,7 @@ component Tab inherits Rectangle {
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     height: 40px; border-radius: 6px;
-    background: active ? #dcebe1 : ta.has-hover ? #ecf2ed : transparent;
+    background: active ? #e2e2e2 : ta.has-hover ? #efefef : transparent;
     fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } return reject; } }
     if fs.has-focus: Rectangle { border-width: 2px; border-color: Look.leaf; border-radius: 6px; }
     ta := TouchArea { clicked => { root.clicked(); } }

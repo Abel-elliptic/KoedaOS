@@ -47,7 +47,7 @@ impl Panel {
         }
         self.dirty = false;
         let (w, h) = (self.size.0 * self.scale, self.size.1 * self.scale);
-        let mut c = Canvas::new(w, h, 0x23312a);
+        let mut c = Canvas::new(w, h, 0x1b1b1b);
         let s = self.scale as f32;
         let (px, pad) = (14.0 * s, 14.0 * s);
         self.zones.clear();

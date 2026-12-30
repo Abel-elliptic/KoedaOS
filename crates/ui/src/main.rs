@@ -109,6 +109,10 @@ fn greeter() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let ui = Greeter::new()?;
+    // なくても動く。解錠後はこの画面ごと終わるので、メモリは残らない
+    if let Ok(img) = slint::Image::load_from_path(std::path::Path::new("/usr/share/koeda/wallpaper.jpg")) {
+        ui.set_wallpaper(img);
+    }
     ui.window().set_fullscreen(true);
     let settings = Rc::new(RefCell::new(Settings::default()));
     let disks: Rc<RefCell<Vec<Disk>>> = Default::default();

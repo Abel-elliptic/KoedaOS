@@ -91,6 +91,21 @@ fn settle() {
     let _ = run("/usr/bin/udevadm", &["settle", "--timeout=10"], None);
 }
 
+/// udevが区画を調べている間は使用中になるので、空くのを待って読み直す。
+fn reread_table(disk: &str) -> Res<()> {
+    let mut last = Ok(());
+    for _ in 0..10 {
+        settle();
+        last = run("/usr/sbin/blockdev", &["--rereadpt", disk], None).map(drop);
+        if last.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    settle();
+    last
+}
+
 fn wait_for(dev: &str) -> Res<()> {
     for _ in 0..50 {
         if Path::new(dev).exists() {
@@ -460,8 +475,7 @@ pub fn install(target: &str, mut progress: impl FnMut(u8)) -> Res<()> {
     }
     args.extend(["-G", &to]);
     run("/usr/sbin/sgdisk", &args, None)?;
-    run("/usr/sbin/blockdev", &["--rereadpt", &to], None)?;
-    settle();
+    reread_table(&to)?;
     let esp = part(target, 2);
     wait_for(&esp)?;
 

@@ -110,3 +110,5 @@ class VM:
         body = json.dumps({'CACertificates': [der]}); self.sh('mkdir -p /etc/chromium/policies/managed; : > /tmp/p')
         for i in range(0, len(body), 200): self.sh(f"printf %s '{body[i:i + 200]}' >> /tmp/p")
         self.sh('install -m644 /tmp/p /etc/chromium/policies/managed/test-ca.json')
+        port = re.search(r':(\d+)/?$', os.environ.get('HTTPS_PROXY', ''))
+        if port: self.sh(f"echo '--proxy-server=http://10.0.2.2:{port[1]}' > /etc/koeda-browser.extra")
