@@ -1,4 +1,5 @@
-import { Button, LineEdit, ComboBox, Slider, CheckBox, ScrollView, ProgressIndicator, VerticalBox, HorizontalBox, Switch } from "std-widgets.slint";
+import "koeda-light.otf";
+import { ComboBox, CheckBox, ScrollView, ProgressIndicator, VerticalBox, HorizontalBox, Switch } from "std-widgets.slint";
 
 export global Tr {
     in-out property <bool> ja: true;
@@ -6,47 +7,146 @@ export global Tr {
 }
 
 export global Look {
-    out property <color> ink: #1a1a1a;
-    out property <color> sub: #5c5c5c;
-    out property <color> leaf: #1a1a1a;
-    out property <color> paper: #f7f7f7;
-    out property <color> line: #d4d4d4;
-    out property <color> bad: #b3261e;
+    out property <color> ink: #ffffff;
+    out property <color> sub: #b4b4b4;
+    out property <color> leaf: #ffffff;
+    out property <color> paper: #141414;
+    out property <color> line: #ffffff38;
+    out property <color> bad: #ff9a8f;
 }
 
 export struct NetRow { ssid: string, secure: bool, known: bool, connected: bool, signal: int, supported: bool }
 export struct BtRow { address: string, name: string, paired: bool, connected: bool }
 
 component Txt inherits Text { color: Look.ink; font-size: 15px; wrap: word-wrap; }
-component Title inherits Text { color: Look.ink; font-size: 24px; font-weight: 700; wrap: word-wrap; }
+component Title inherits Text { color: Look.ink; font-size: 30px; wrap: word-wrap; }
 component Note inherits Text { color: Look.sub; font-size: 13px; wrap: word-wrap; }
 
-component Choice inherits Rectangle {
-    in property <string> title;
-    in property <string> note;
+/// 主な操作は白、それ以外は文字だけ。
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
     in property <bool> enabled: true;
     callback clicked();
     accessible-role: button;
-    accessible-label: title;
+    accessible-label: text;
+    accessible-enabled: enabled;
     accessible-action-default => { root.clicked(); }
-    border-radius: 8px;
-    border-width: fs.has-focus ? 3px : 1px;
-    border-color: fs.has-focus || ta.has-hover ? Look.leaf : Look.line;
-    background: ta.pressed ? #e8e8e8 : white;
-    opacity: enabled ? 1 : 0.5;
-    min-height: 64px;
+    height: primary ? 46px : 34px;
+    opacity: enabled ? 1 : 0.4;
+    background: !primary ? transparent : ta.pressed ? #cfcfcf : white;
     fs := FocusScope {
         enabled: root.enabled;
+        key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } return reject; }
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: root.primary ? 24px : 0px; padding-right: self.padding-left;
+        Text { text: root.text; color: root.primary ? #111111 : Look.ink; font-size: root.primary ? 17px : 15px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    if fs.has-focus || (!primary && ta.has-hover): Rectangle { y: parent.height - (root.primary ? -4px : 3px); height: 1px; background: white; }
+}
+
+/// 線と点だけのつまみ。左右キーでも動く。
+component Slider inherits Rectangle {
+    in property <float> minimum;
+    in property <float> maximum;
+    in-out property <float> value;
+    callback released(float);
+    height: 36px; horizontal-stretch: 1;
+    property <float> ratio: (value - minimum) / (maximum - minimum);
+    function put(v: float) { root.value = max(root.minimum, min(root.maximum, v)); }
+    accessible-role: slider;
+    accessible-value: round(value);
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    fs := FocusScope {
         key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            if (e.text == Key.LeftArrow) { root.put(root.value - 5); root.released(root.value); return accept; }
+            if (e.text == Key.RightArrow) { root.put(root.value + 5); root.released(root.value); return accept; }
             return reject;
         }
     }
-    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } mouse-cursor: pointer; }
-    VerticalLayout {
-        padding: 12px; spacing: 4px; alignment: center;
-        Text { text: root.title; color: Look.ink; font-size: 17px; font-weight: 700; }
-        if root.note != "": Note { text: root.note; }
+    ta := TouchArea {
+        moved => { root.put(root.minimum + (self.mouse-x / self.width) * (root.maximum - root.minimum)); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { fs.focus(); root.put(root.minimum + (self.mouse-x / self.width) * (root.maximum - root.minimum)); }
+            if (e.kind == PointerEventKind.up) { root.released(root.value); }
+        }
+    }
+    Rectangle { height: 1px; background: Look.line; }
+    Rectangle { x: 0; height: 1px; width: parent.width * root.ratio; background: white; }
+    Rectangle { x: (parent.width - self.width) * root.ratio; width: fs.has-focus ? 14px : 10px; height: self.width; border-radius: self.width / 2; background: white; }
+}
+
+/// 下線だけの入力欄。
+component LineEdit inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder-text;
+    in property <InputType> input-type;
+    in property <bool> enabled: true;
+    callback accepted(string);
+    forward-focus: ti;
+    accessible-role: text-input;
+    accessible-label: placeholder-text;
+    height: 48px;
+    ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    if ti.text == "": Text { x: 2px; height: 100%; text: root.placeholder-text; color: Look.sub; font-size: 18px; vertical-alignment: center; }
+    ti := TextInput {
+        accessible-role: none;
+        x: 2px; width: parent.width - 4px; height: 100%;
+        enabled: root.enabled; input-type: root.input-type; single-line: true;
+        color: white; font-size: 20px; vertical-alignment: center; text-cursor-width: 1px;
+        selection-background-color: #ffffff50; selection-foreground-color: white;
+        accepted => { root.accepted(self.text); }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: ti.has-focus ? white : Look.line; }
+}
+
+export struct Item { id: string, title: string, note: string }
+
+/// 選択肢。文字と線だけで、上下キーとEnterでも選べる。
+component Menu inherits VerticalLayout {
+    in property <[Item]> items;
+    in property <bool> enabled: true;
+    in property <bool> grab: true;
+    property <int> at: 0;
+    callback chosen(string);
+    opacity: enabled ? 1 : 0.4;
+    fs := FocusScope {
+        height: 0px;
+        enabled: root.enabled;
+        init => { if (root.grab) { self.focus(); } }
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) { root.at = min(root.at + 1, root.items.length - 1); return accept; }
+            if (e.text == Key.UpArrow) { root.at = max(root.at - 1, 0); return accept; }
+            if (e.text == Key.Return || e.text == " ") { root.chosen(root.items[root.at].id); return accept; }
+            return reject;
+        }
+    }
+    for it[i] in root.items: Rectangle {
+        property <bool> on: root.at == i;
+        height: it.note == "" ? 66px : 82px;
+        accessible-role: button;
+        accessible-label: it.title;
+        accessible-description: it.note;
+        accessible-action-default => { root.chosen(it.id); }
+        ta := TouchArea {
+            enabled: root.enabled; mouse-cursor: pointer;
+            moved => { root.at = i; }
+            changed has-hover => { if (self.has-hover) { root.at = i; } }
+            clicked => { root.at = i; root.chosen(it.id); }
+        }
+        HorizontalLayout {
+            padding-left: 2px; padding-right: 2px;
+            VerticalLayout {
+                alignment: center; spacing: 5px; horizontal-stretch: 1;
+                Text { text: it.title; font-size: 23px; color: on ? white : #ffffffb8; }
+                if it.note != "": Text { text: it.note; font-size: 13px; color: on ? #dcdcdc : #ffffffa0; }
+            }
+            Text { text: "→"; visible: on; color: white; font-size: 23px; vertical-alignment: center; }
+        }
+        Rectangle { y: parent.height - 1px; height: 1px; background: on ? white : Look.line; }
     }
 }
 
@@ -68,14 +168,12 @@ component WifiList inherits VerticalLayout {
         VerticalLayout {
             alignment: start; spacing: 4px; padding-right: 12px;
             for n in root.networks: Rectangle {
-                height: 40px; border-radius: 6px;
-                border-width: 1px;
-                border-color: root.chosen.ssid == n.ssid ? Look.leaf : Look.line;
-                background: n.connected ? #e8e8e8 : white;
+                height: 46px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: root.chosen.ssid == n.ssid ? white : Look.line; }
                 TouchArea { clicked => { root.chosen = n; pass.text = ""; } }
                 HorizontalLayout {
-                    padding-left: 12px; padding-right: 12px; spacing: 8px;
-                    Txt { text: n.ssid; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
+                    padding-left: 2px; padding-right: 2px; spacing: 8px;
+                    Txt { text: n.ssid; font-size: 17px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
                     Note { text: (n.connected ? Tr.t("接続中 ", "Connected ") : "") + (n.supported ? (n.secure ? "" : Tr.t("暗号化なし ", "Open ")) : Tr.t("非対応 ", "Unsupported ")) + n.signal + "%"; vertical-alignment: center; }
                 }
             }
@@ -104,7 +202,7 @@ export component Greeter inherits Window {
     background: #1b1b1b;
     in property <image> wallpaper;
     preferred-width: 1280px; preferred-height: 720px;
-    default-font-family: "BIZ UDPGothic";
+    default-font-family: "Koeda Light";
 
     in-out property <string> step: "wait";
     in-out property <string> error;
@@ -130,6 +228,7 @@ export component Greeter inherits Window {
     changed step => { root.error = ""; }
 
     Image { width: 100%; height: 100%; source: root.wallpaper; image-fit: cover; }
+    Rectangle { x: parent.width * 0.4; width: parent.width * 0.6; background: @linear-gradient(90deg, #11111100 0%, #111111d8 45%, #111111e6 100%); }
     VerticalLayout {
         padding: 28px;
         HorizontalLayout {
@@ -141,27 +240,22 @@ export component Greeter inherits Window {
             alignment: end;
             vertical-stretch: 1;
             VerticalLayout { alignment: center; Rectangle {
-                width: 560px;
-                background: Look.paper; border-radius: 12px;
+                width: 480px;
                 VerticalLayout {
-                padding: 28px;
+                padding-right: 28px;
                 alignment: center;
-                spacing: 14px;
+                spacing: 16px;
 
                 if step == "wait": Title { text: Tr.t("準備しています…", "Getting ready…"); horizontal-alignment: center; }
 
                 if step == "lang": Title { text: "言語 / Language"; }
-                if step == "lang": Choice { title: "日本語"; clicked => { root.choose-lang("ja"); } }
-                if step == "lang": Choice { title: "English"; clicked => { root.choose-lang("en"); } }
+                if step == "lang": Menu { items: [{ id: "ja", title: "日本語", note: "" }, { id: "en", title: "English", note: "" }]; chosen(id) => { root.choose-lang(id); } }
 
                 if step == "keymap": Title { text: Tr.t("キーボードの配列", "Keyboard layout"); }
-                if step == "keymap": Choice { title: Tr.t("日本語配列(JIS)", "Japanese (JIS)"); note: Tr.t("「半角/全角」キーがある", "Has a 半角/全角 key"); clicked => { root.choose-keymap("jp"); } }
-                if step == "keymap": Choice { title: Tr.t("英語配列(US)", "US"); note: Tr.t("「半角/全角」キーがない", "No 半角/全角 key"); clicked => { root.choose-keymap("us"); } }
+                if step == "keymap": Menu { items: [{ id: "jp", title: Tr.t("日本語配列(JIS)", "Japanese (JIS)"), note: Tr.t("「半角/全角」キーがある", "Has a 半角/全角 key") }, { id: "us", title: Tr.t("英語配列(US)", "US"), note: Tr.t("「半角/全角」キーがない", "No 半角/全角 key") }]; chosen(id) => { root.choose-keymap(id); } }
 
                 if step == "mode": Title { text: Tr.t("使い方を選んでください", "How do you want to use KoedaOS?"); }
-                if step == "mode": Choice { title: Tr.t("保存せずに試す", "Try without saving"); note: Tr.t("電源を切ると、ログインや設定はすべて消えます", "Sign-ins and settings are erased at power off"); enabled: !busy; clicked => { root.choose-mode("try"); } }
-                if step == "mode": Choice { title: Tr.t("この機器に入れる", "Install on this device"); note: Tr.t("内蔵ストレージの中身をすべて消して導入します", "Erases everything on the internal storage"); enabled: !busy; clicked => { root.choose-mode("install"); } }
-                if step == "mode": Choice { title: Tr.t("このUSBに保存して使う", "Keep using this USB drive"); note: Tr.t("ログインや設定をUSBの中に暗号化して保存します", "Stores your data encrypted on the USB drive"); enabled: !busy; clicked => { root.choose-mode("usb"); } }
+                if step == "mode": Menu { enabled: !busy; items: [{ id: "try", title: Tr.t("保存せずに試す", "Try without saving"), note: Tr.t("電源を切ると、ログインや設定はすべて消えます", "Sign-ins and settings are erased at power off") }, { id: "install", title: Tr.t("この機器に入れる", "Install on this device"), note: Tr.t("内蔵ストレージの中身をすべて消して導入します", "Erases everything on the internal storage") }, { id: "usb", title: Tr.t("このUSBに保存して使う", "Keep using this USB drive"), note: Tr.t("ログインや設定をUSBの中に暗号化して保存します", "Stores your data encrypted on the USB drive") }]; chosen(id) => { root.choose-mode(id); } }
 
                 if step == "disk": Title { text: Tr.t("導入先を選んでください", "Choose where to install"); }
                 if step == "disk" && disks.length == 0: Txt { text: Tr.t("導入できる内蔵ストレージが見つかりません(4GB以上が必要です)。", "No suitable internal storage was found (4 GB or more is needed)."); }
@@ -185,6 +279,7 @@ export component Greeter inherits Window {
                     spacing: 10px;
                     p1 := LineEdit { input-type: password; placeholder-text: Tr.t("PIN", "PIN"); enabled: !busy; accepted => { p2.focus(); } init => { self.focus(); } }
                     p2 := LineEdit { input-type: password; placeholder-text: Tr.t("もう一度", "Again"); enabled: !busy; accepted => { root.set-pin(p1.text, p2.text); } }
+                    Rectangle { height: 6px; }
                     Button { primary: true; enabled: !busy; text: busy ? Tr.t("作成しています…", "Creating…") : Tr.t("決定", "OK"); clicked => { root.set-pin(p1.text, p2.text); } }
                 }
 
@@ -192,6 +287,7 @@ export component Greeter inherits Window {
                 if step == "pin": VerticalLayout {
                     spacing: 10px;
                     up := LineEdit { input-type: password; enabled: !busy; accepted => { root.unlock(self.text); self.text = ""; } init => { self.focus(); } }
+                    Rectangle { height: 6px; }
                     Button { primary: true; enabled: !busy; text: busy ? Tr.t("解錠しています…", "Unlocking…") : Tr.t("解錠", "Unlock"); clicked => { root.unlock(up.text); up.text = ""; } }
                 }
 
@@ -204,12 +300,12 @@ export component Greeter inherits Window {
                 }
                 if step == "wifi": Button { text: Tr.t("あとで設定する", "Skip for now"); enabled: !busy; clicked => { root.finish(); } }
 
-                if error != "": Text { text: root.error; color: Look.bad; font-size: 15px; wrap: word-wrap; }
+                if error != "": Text { text: root.error; color: Look.bad; font-size: 16px; wrap: word-wrap; }
                 }
             } }
         }
         HorizontalLayout {
-            alignment: end; spacing: 8px;
+            alignment: end; spacing: 28px; padding-right: 28px;
             Button { text: Tr.t("再起動", "Restart"); enabled: !busy; clicked => { root.power("reboot"); } }
             Button { text: Tr.t("電源を切る", "Turn off"); enabled: !busy; clicked => { root.power("off"); } }
         }
@@ -223,12 +319,11 @@ component Tab inherits Rectangle {
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
-    height: 40px; border-radius: 6px;
-    background: active ? #e2e2e2 : ta.has-hover ? #efefef : transparent;
+    height: 42px;
     fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } return reject; } }
-    if fs.has-focus: Rectangle { border-width: 2px; border-color: Look.leaf; border-radius: 6px; }
+    if active || fs.has-focus: Rectangle { x: 0px; width: active ? 1px : 0px; height: 20px; background: white; }
     ta := TouchArea { clicked => { root.clicked(); } }
-    Text { x: 12px; text: root.text; color: Look.ink; font-size: 15px; font-weight: root.active ? 700 : 400; vertical-alignment: center; height: 100%; }
+    Text { x: 16px; text: root.text; color: root.active || ta.has-hover || fs.has-focus ? white : #ffffff90; font-size: 16px; vertical-alignment: center; height: 100%; }
 }
 
 component Row inherits HorizontalLayout {
@@ -241,9 +336,9 @@ component Row inherits HorizontalLayout {
 export component SettingsWindow inherits Window {
     title: Tr.t("設定", "Settings");
     background: Look.paper;
-    preferred-width: 760px; preferred-height: 540px;
+    preferred-width: 800px; preferred-height: 560px;
     min-width: 560px; min-height: 420px;
-    default-font-family: "BIZ UDPGothic";
+    default-font-family: "Koeda Light";
 
     in-out property <string> page: "wifi";
     in-out property <string> message;
@@ -294,9 +389,9 @@ export component SettingsWindow inherits Window {
 
     HorizontalLayout {
         Rectangle {
-            width: 180px; background: white;
+            width: 180px;
             VerticalLayout {
-                padding: 12px; spacing: 4px; alignment: start;
+                padding: 20px; padding-right: 8px; spacing: 2px; alignment: start;
                 for p in [
                     { id: "wifi", name: "Wi-Fi" },
                     { id: "bluetooth", name: "Bluetooth" },
@@ -309,7 +404,7 @@ export component SettingsWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding: 20px; spacing: 12px;
+            padding: 28px; padding-left: 20px; spacing: 14px;
 
             if page == "wifi": Title { text: "Wi-Fi"; }
             if page == "wifi" && wired: Txt { text: Tr.t("有線で接続しています。", "Connected by cable."); }
@@ -358,7 +453,7 @@ export component SettingsWindow inherits Window {
             if page == "pin" && !ephemeral: Row { label: Tr.t("自動ロック", "Auto lock"); ComboBox { model: [Tr.t("5分", "5 min"), Tr.t("10分", "10 min"), Tr.t("30分", "30 min"), Tr.t("しない", "Never")]; current-index <=> root.lock-index; selected => { root.save(); } } }
             if page == "pin" && !ephemeral: VerticalLayout {
                 spacing: 8px;
-                Txt { text: Tr.t("PINの変更", "Change PIN"); font-weight: 700; }
+                Txt { text: Tr.t("PINの変更", "Change PIN"); }
                 o := LineEdit { input-type: password; placeholder-text: Tr.t("今のPIN", "Current PIN"); enabled: !busy; }
                 n1 := LineEdit { input-type: password; placeholder-text: Tr.t("新しいPIN(6文字以上)", "New PIN (6 or more)"); enabled: !busy; }
                 n2 := LineEdit { input-type: password; placeholder-text: Tr.t("新しいPINをもう一度", "New PIN again"); enabled: !busy; }
@@ -367,22 +462,20 @@ export component SettingsWindow inherits Window {
 
             if page == "about": Title { text: Tr.t("更新と情報", "Updates & info"); }
             if page == "about": Txt { text: "KoedaOS " + root.version + "\n" + Tr.t("メモリ: ", "Memory: ") + root.memory + (root.disk == "" ? "" : "\n" + Tr.t("保存領域の空き: ", "Free storage: ") + root.disk); }
-            if page == "about" && update-ready != "": Txt { text: Tr.t("版 ", "Version ") + root.update-ready + Tr.t(" の準備ができました。再起動すると切り替わります。", " is ready. Restart to switch to it."); color: Look.leaf; font-weight: 700; }
+            if page == "about" && update-ready != "": Txt { text: Tr.t("版 ", "Version ") + root.update-ready + Tr.t(" の準備ができました。再起動すると切り替わります。", " is ready. Restart to switch to it."); color: Look.leaf; }
             if page == "about" && progress >= 0: ProgressIndicator { progress: root.progress; height: 8px; }
             if page == "about": HorizontalLayout { alignment: start; Button { text: Tr.t("更新を確認する", "Check for updates"); enabled: !busy && !ephemeral; clicked => { root.update(); } } }
             if page == "about" && usb: HorizontalLayout { alignment: start; Button { text: Tr.t("USBメモリを取り外す", "Eject USB drive"); enabled: !busy; clicked => { root.eject(); } } }
             if page == "about" && !ephemeral: VerticalLayout {
                 spacing: 8px;
-                Txt { text: Tr.t("すべて消して初期状態に戻す", "Erase everything"); font-weight: 700; }
+                Txt { text: Tr.t("すべて消して初期状態に戻す", "Erase everything"); }
                 Note { text: Tr.t("ログイン、ダウンロードしたファイル、Wi-Fiの設定が消え、元に戻せません。", "Sign-ins, downloads and Wi-Fi settings are erased for good."); }
                 rp := LineEdit { input-type: password; placeholder-text: Tr.t("今のPIN", "Current PIN"); enabled: !busy; }
                 HorizontalLayout { alignment: start; spacing: 12px; ok := CheckBox { text: Tr.t("消えることを確認しました", "I understand"); } Button { text: Tr.t("すべて消す", "Erase"); enabled: ok.checked && !busy; clicked => { root.reset(rp.text); rp.text = ""; } } }
             }
 
             if page == "power": Title { text: Tr.t("電源", "Power"); }
-            if page == "power" && !ephemeral: Choice { title: Tr.t("画面をロック", "Lock"); clicked => { root.lock(); } }
-            if page == "power": Choice { title: Tr.t("再起動", "Restart"); clicked => { root.power("reboot"); } }
-            if page == "power": Choice { title: Tr.t("電源を切る", "Turn off"); clicked => { root.power("off"); } }
+            if page == "power": Menu { items: ephemeral ? [{ id: "reboot", title: Tr.t("再起動", "Restart"), note: "" }, { id: "off", title: Tr.t("電源を切る", "Turn off"), note: "" }] : [{ id: "lock", title: Tr.t("画面をロック", "Lock"), note: "" }, { id: "reboot", title: Tr.t("再起動", "Restart"), note: "" }, { id: "off", title: Tr.t("電源を切る", "Turn off"), note: "" }]; chosen(id) => { if (id == "lock") { root.lock(); } else { root.power(id); } } }
 
             if message != "": Text { text: root.message; color: root.message-bad ? Look.bad : Look.leaf; font-size: 15px; wrap: word-wrap; }
             if page != "wifi" && page != "bluetooth": Rectangle { vertical-stretch: 1; }

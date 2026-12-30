@@ -32,6 +32,7 @@ if [ "$variant" = dev ]; then
   mkdir -p "$stage/etc/systemd/system/multi-user.target.wants"
   cat > "$stage/etc/systemd/system/koeda-dev.service" <<'D'
 [Service]
+TimeoutStopSec=1
 ExecStart=/bin/bash --norc --noprofile
 Environment=PS1=DEV# TERM=dumb HOME=/root
 StandardInput=tty-force
@@ -97,6 +98,8 @@ cd /
   rm -rf usr/lib/modules/*/kernel/{sound/firewire,drivers/{infiniband,isdn,media/{pci,tuners,dvb-frontends},firewire,scsi/{lpfc,qla2xxx,mpt3sas,megaraid,bfa},net/{ethernet/{mellanox,chelsio,netronome,broadcom/bnx2x,qlogic,cavium,sfc},hamradio,arcnet,can},gpu/drm/{nouveau,amd},staging,comedi},fs/{ocfs2,gfs2,ceph,smb,nfs,nfsd,afs,coda,orangefs,jfs,ntfs,reiserfs,ufs,hfs,hfsplus,minix,sysv,bcachefs,btrfs,xfs,f2fs,nilfs2},net/{sctp,dccp,tipc,rds,ax25,netrom,rose,can,batman-adv,ceph,openvswitch,mpls,smc}}
   rm -rf usr/lib/firmware/{nvidia,amdgpu,radeon,qcom,mrvl/prestera,netronome,liquidio,mellanox,cavium,cxgb*,qed,bnx2x*}
   rm -f usr/lib/udev/rules.d/90-alsa-restore.rules
+  # X11用のアプリは動かさないので、古いX11の互換機能は外す
+  rm -f usr/bin/Xwayland
   find usr/lib/firmware -xtype l -delete
 C
 chroot "$work" /usr/sbin/depmod "$k"

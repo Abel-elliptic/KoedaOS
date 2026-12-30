@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . build/config
-pub() { openssl pkey -in "$1" -pubout -outform DER | tail -c 32 | xxd -p -c 64; }
+pub() { openssl pkey -in "$1" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d " \n"; }
 case "${1:-}" in
   keygen)
     [ ! -e "$2" ] || { echo "すでにあります: $2" >&2; exit 1; }
@@ -22,6 +22,6 @@ case "${1:-}" in
     printf '{"version":"%s"%s}' "$v" "$items" > "$dst/update.json"
     t=$(mktemp); trap 'rm -f "$t"' EXIT
     { printf 'koedaos-update-v1\n'; cat "$dst/update.json"; } > "$t"
-    openssl pkeyutl -sign -rawin -inkey "$key" -in "$t" | xxd -p -c 200 > "$dst/update.json.sig" ;;
+    openssl pkeyutl -sign -rawin -inkey "$key" -in "$t" | od -An -v -tx1 | tr -d " \n" > "$dst/update.json.sig" ;;
   *) sed -n 2,4p "$0"; exit 1 ;;
 esac

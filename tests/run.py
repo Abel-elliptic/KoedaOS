@@ -119,9 +119,12 @@ def t_security():
     v = VM(usb('sec'), W, name='sec')
     try:
         greeter(v); setup(v, 312); time.sleep(20)
-        l = v.sh("ss -Hltnup | grep -v -E '127\\.|\\[::1\\]|%'")[1]; ok('外向けの待ち受けなし', '\n' not in l.strip() and 'LISTEN' not in l, l)
+        # ssは入れていないので/procから数える。0A=待ち受け。127.*と::1は外から届かない
+        n, l = v.sh("cat /proc/net/tcp /proc/net/tcp6 | awk '$4==\"0A\"{print $2}'"); l = [a for a in l.split() if not a.split(':')[0].endswith(('7F', '01000000'))]
+        ok('外向けの待ち受けなし', n == 0 and not l, ' '.join(l))
+        ok('調べ方の確認(待ち受けを作ると見つかる)', ':0' in v.sh("(timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.53/53' ) ; awk '$4==\"0A\"' /proc/net/tcp")[1])
         su = v.sh('find / -xdev -perm /6000 -type f 2>/dev/null')[1].split(); ok('特権つき実行ファイル', len(su) <= 3, ' '.join(su))
-        print(v.sh('systemd-analyze security koedad koeda-browser koeda-session iwd --no-pager | cat; systemd-analyze security --no-pager | cat; nft list ruleset')[1])
+        print(v.sh('export SYSTEMD_COLORS=0; for u in koedad koeda-browser koeda-session; do systemd-analyze security $u --no-pager | tail -1; done; systemd-analyze security --no-pager | grep -v inactive | head -30; nft list ruleset')[1])
         p = '$(systemctl show -p MainPID --value koeda-browser)'
         ok('Chromiumのサンドボックス', '--no-sandbox' not in v.sh('ps -eo args')[1] and 'Seccomp:\t2' in v.sh("grep Seccomp: /proc/$(pgrep -f 'type=renderer' | head -1)/status")[1])
         ok('ブラウザから管理窓口が見えない', v.sh(f'nsenter -t {p} -m setpriv --reuid=web --regid=web --clear-groups sh -c "test -w /run/koeda/koedad.sock"')[0] != 0)

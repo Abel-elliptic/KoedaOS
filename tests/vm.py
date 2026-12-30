@@ -14,7 +14,7 @@ class VM:
              '-device', 'qemu-xhci,id=x', '-device', 'usb-tablet,bus=x.0', '-device', 'usb-kbd,bus=x.0',
              '-nic', 'user,model=virtio-net-pci', '-serial', f'unix:{self.ser},server,nowait',
              '-qmp', f'unix:{self.qmp},server,nowait', '-no-reboot']
-        if fw.startswith('uefi'):
+        if fw != 'bios':
             sfx, bits = {'uefi64': ('_4M', ''), 'uefi32': ('_4M', '32'), 'secure': ('_4M.ms', '')}[fw]
             code = f'/usr/share/OVMF/OVMF{bits}_CODE{sfx}.fd'
             vars_ = f'/usr/share/OVMF/OVMF{bits}_VARS{sfx}.fd'
