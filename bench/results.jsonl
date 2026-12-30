@@ -1,0 +1,54 @@
+{"swap":false,"browser":"chrome","limitMB":3000,"scenario":"both","run":1,"ok":true,"launchMs":884,"sheetMs":4101,"listMs":1646,"settledMB":629,"peakMB":836,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome","limitMB":3000,"scenario":"both","run":2,"ok":true,"launchMs":1075,"sheetMs":4028,"listMs":1361,"settledMB":624,"peakMB":819,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome","limitMB":3000,"scenario":"both","run":3,"ok":true,"launchMs":889,"sheetMs":3782,"listMs":1376,"settledMB":628,"peakMB":823,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome-lowend","limitMB":3000,"scenario":"both","run":1,"ok":true,"launchMs":994,"sheetMs":4134,"listMs":1673,"settledMB":541,"peakMB":795,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome-lowend","limitMB":3000,"scenario":"both","run":2,"ok":true,"launchMs":934,"sheetMs":4253,"listMs":1499,"settledMB":555,"peakMB":786,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome-lowend","limitMB":3000,"scenario":"both","run":3,"ok":true,"launchMs":917,"sheetMs":4053,"listMs":1824,"settledMB":543,"peakMB":796,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"firefox","limitMB":3000,"scenario":"both","run":1,"ok":true,"launchMs":2880,"sheetMs":3752,"listMs":2968,"settledMB":777,"peakMB":1009,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"firefox","limitMB":3000,"scenario":"both","run":2,"ok":true,"launchMs":2761,"sheetMs":3137,"listMs":3294,"settledMB":755,"peakMB":1014,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"firefox","limitMB":3000,"scenario":"both","run":3,"ok":true,"launchMs":3137,"sheetMs":3002,"listMs":4474,"settledMB":756,"peakMB":942,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome","limitMB":750,"scenario":"both","run":1,"ok":false,"launchMs":1457,"error":"Waiting failed: 30000ms exceeded","peakMB":735,"oomKills":1,"limitHits":1135243}
+{"swap":false,"browser":"chrome","limitMB":750,"scenario":"both","run":2,"ok":false,"launchMs":859,"error":"Waiting failed: 30000ms exceeded","peakMB":736,"oomKills":1,"limitHits":1214438}
+{"swap":false,"browser":"chrome","limitMB":750,"scenario":"both","run":3,"ok":false,"launchMs":767,"error":"Waiting failed: 30000ms exceeded","peakMB":735,"oomKills":1,"limitHits":597046}
+{"swap":false,"browser":"chrome-lowend","limitMB":750,"scenario":"both","run":1,"ok":false,"launchMs":805,"error":"Waiting failed: 30000ms exceeded","peakMB":737,"oomKills":1,"limitHits":466879}
+{"swap":false,"browser":"chrome-lowend","limitMB":750,"scenario":"both","run":2,"ok":false,"launchMs":613,"error":"Waiting failed: 30000ms exceeded","peakMB":737,"oomKills":1,"limitHits":214570}
+{"swap":false,"browser":"chrome-lowend","limitMB":750,"scenario":"both","run":3,"ok":false,"launchMs":748,"error":"Waiting failed: 30000ms exceeded","peakMB":738,"oomKills":1,"limitHits":742495}
+{"swap":false,"browser":"firefox","limitMB":750,"scenario":"both","run":1,"ok":false,"launchMs":2984,"error":"Browsing context already closed: User context was closed: Session already destroyed, probably because the connection broke.","peakMB":729,"oomKills":1,"limitHits":15731}
+{"swap":false,"browser":"firefox","limitMB":750,"scenario":"both","run":2,"ok":false,"launchMs":2611,"error":"Browsing context already closed: User context was closed: Session already destroyed, probably because the connection broke.","peakMB":727,"oomKills":1,"limitHits":17359}
+{"swap":false,"browser":"firefox","limitMB":750,"scenario":"both","run":3,"ok":false,"launchMs":2648,"error":"Browsing context already closed: User context was closed: Session already destroyed, probably because the connection broke.","peakMB":728,"oomKills":1,"limitHits":16846}
+{"swap":false,"browser":"chrome","limitMB":900,"scenario":"both","run":1,"ok":true,"launchMs":889,"sheetMs":3760,"listMs":1681,"settledMB":625,"peakMB":826,"oomKills":0,"limitHits":14171}
+{"swap":false,"browser":"chrome","limitMB":900,"scenario":"both","run":2,"ok":true,"launchMs":567,"sheetMs":3973,"listMs":1497,"settledMB":608,"peakMB":810,"oomKills":0,"limitHits":0}
+{"swap":false,"browser":"chrome","limitMB":900,"scenario":"both","run":3,"ok":true,"launchMs":611,"sheetMs":3789,"listMs":1549,"settledMB":618,"peakMB":804,"oomKills":0,"limitHits":2736}
+{"swap":false,"browser":"chrome-lowend","limitMB":900,"scenario":"both","run":1,"ok":true,"launchMs":801,"sheetMs":4060,"listMs":1578,"settledMB":552,"peakMB":793,"oomKills":0,"limitHits":5129}
+{"swap":false,"browser":"chrome-lowend","limitMB":900,"scenario":"both","run":2,"ok":true,"launchMs":938,"sheetMs":4460,"listMs":1504,"settledMB":548,"peakMB":806,"oomKills":0,"limitHits":7841}
+{"swap":false,"browser":"chrome-lowend","limitMB":900,"scenario":"both","run":3,"ok":true,"launchMs":637,"sheetMs":4457,"listMs":1780,"settledMB":545,"peakMB":790,"oomKills":0,"limitHits":398}
+{"swap":false,"browser":"firefox","limitMB":900,"scenario":"both","run":1,"ok":false,"launchMs":3177,"sheetMs":2979,"error":"Frame detached. at http://127.0.0.1:35267/","peakMB":873,"oomKills":1,"limitHits":7216}
+{"swap":false,"browser":"firefox","limitMB":900,"scenario":"both","run":2,"ok":false,"launchMs":2725,"sheetMs":3492,"error":"Frame detached. at http://127.0.0.1:35267/","peakMB":879,"oomKills":1,"limitHits":9953}
+{"swap":false,"browser":"firefox","limitMB":900,"scenario":"both","run":3,"ok":false,"launchMs":2547,"sheetMs":3634,"error":"Frame detached. at http://127.0.0.1:35267/","peakMB":881,"oomKills":1,"limitHits":5615}
+{"swap":false,"browser":"chrome","limitMB":600,"scenario":"both","run":1,"ok":false,"launchMs":1016,"error":"Waiting failed: 30000ms exceeded","peakMB":586,"oomKills":1,"limitHits":1714490}
+{"swap":false,"browser":"chrome","limitMB":600,"scenario":"both","run":2,"ok":false,"launchMs":764,"error":"Waiting failed: 30000ms exceeded","peakMB":586,"oomKills":1,"limitHits":403642}
+{"swap":false,"browser":"chrome","limitMB":600,"scenario":"both","run":3,"ok":false,"launchMs":1214,"error":"Waiting failed: 30000ms exceeded","peakMB":586,"oomKills":1,"limitHits":652947}
+{"swap":false,"browser":"chrome-lowend","limitMB":600,"scenario":"both","run":1,"ok":false,"launchMs":1259,"error":"Waiting failed: 30000ms exceeded","peakMB":588,"oomKills":1,"limitHits":947070}
+{"swap":false,"browser":"chrome-lowend","limitMB":600,"scenario":"both","run":2,"ok":false,"launchMs":839,"error":"Waiting failed: 30000ms exceeded","peakMB":588,"oomKills":1,"limitHits":783965}
+{"swap":false,"browser":"chrome-lowend","limitMB":600,"scenario":"both","run":3,"ok":false,"launchMs":837,"error":"Waiting failed: 30000ms exceeded","peakMB":588,"oomKills":1,"limitHits":820387}
+{"swap":false,"browser":"firefox","limitMB":600,"scenario":"both","run":1,"ok":false,"launchMs":2421,"error":"Frame detached. at https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit","peakMB":586,"oomKills":1,"limitHits":19416}
+{"swap":false,"browser":"firefox","limitMB":600,"scenario":"both","run":2,"ok":false,"launchMs":2552,"error":"Frame detached. at https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit","peakMB":582,"oomKills":1,"limitHits":15311}
+{"swap":false,"browser":"firefox","limitMB":600,"scenario":"both","run":3,"ok":false,"launchMs":2504,"error":"Frame detached. at https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit","peakMB":586,"oomKills":1,"limitHits":21893}
+{"swap":true,"browser":"chrome","limitMB":750,"scenario":"both","run":1,"ok":true,"launchMs":842,"sheetMs":6255,"listMs":1684,"settledMB":516,"peakMB":703,"oomKills":0,"limitHits":57552}
+{"swap":true,"browser":"chrome","limitMB":750,"scenario":"both","run":2,"ok":true,"launchMs":800,"sheetMs":5847,"listMs":1425,"settledMB":515,"peakMB":673,"oomKills":0,"limitHits":64181}
+{"swap":true,"browser":"chrome","limitMB":750,"scenario":"both","run":3,"ok":true,"launchMs":871,"sheetMs":5691,"listMs":1347,"settledMB":505,"peakMB":666,"oomKills":0,"limitHits":59844}
+{"swap":true,"browser":"chrome-lowend","limitMB":750,"scenario":"both","run":1,"ok":true,"launchMs":821,"sheetMs":5517,"listMs":1337,"settledMB":452,"peakMB":672,"oomKills":0,"limitHits":51400}
+{"swap":true,"browser":"chrome-lowend","limitMB":750,"scenario":"both","run":2,"ok":true,"launchMs":896,"sheetMs":5557,"listMs":1296,"settledMB":450,"peakMB":680,"oomKills":0,"limitHits":51470}
+{"swap":true,"browser":"chrome-lowend","limitMB":750,"scenario":"both","run":3,"ok":true,"launchMs":938,"sheetMs":5150,"listMs":1363,"settledMB":441,"peakMB":684,"oomKills":0,"limitHits":51902}
+{"swap":true,"browser":"firefox","limitMB":750,"scenario":"both","run":1,"ok":true,"launchMs":2723,"sheetMs":3754,"listMs":6490,"settledMB":642,"peakMB":727,"oomKills":0,"limitHits":88650}
+{"swap":true,"browser":"firefox","limitMB":750,"scenario":"both","run":2,"ok":true,"launchMs":2592,"sheetMs":3766,"listMs":5147,"settledMB":525,"peakMB":732,"oomKills":0,"limitHits":84629}
+{"swap":true,"browser":"firefox","limitMB":750,"scenario":"both","run":3,"ok":true,"launchMs":2704,"sheetMs":2750,"listMs":5869,"settledMB":501,"peakMB":732,"oomKills":0,"limitHits":81226}
+{"swap":true,"browser":"chrome","limitMB":600,"scenario":"both","run":1,"ok":true,"launchMs":841,"sheetMs":7268,"listMs":2116,"settledMB":476,"peakMB":566,"oomKills":0,"limitHits":76706}
+{"swap":true,"browser":"chrome","limitMB":600,"scenario":"both","run":2,"ok":true,"launchMs":448,"sheetMs":6535,"listMs":1426,"settledMB":506,"peakMB":577,"oomKills":0,"limitHits":62978}
+{"swap":true,"browser":"chrome","limitMB":600,"scenario":"both","run":3,"ok":true,"launchMs":369,"sheetMs":6294,"listMs":1354,"settledMB":487,"peakMB":579,"oomKills":0,"limitHits":63972}
+{"swap":true,"browser":"chrome-lowend","limitMB":600,"scenario":"both","run":1,"ok":true,"launchMs":371,"sheetMs":6397,"listMs":1382,"settledMB":440,"peakMB":580,"oomKills":0,"limitHits":49403}
+{"swap":true,"browser":"chrome-lowend","limitMB":600,"scenario":"both","run":2,"ok":true,"launchMs":443,"sheetMs":6475,"listMs":1363,"settledMB":438,"peakMB":578,"oomKills":0,"limitHits":51373}
+{"swap":true,"browser":"chrome-lowend","limitMB":600,"scenario":"both","run":3,"ok":true,"launchMs":415,"sheetMs":5791,"listMs":1296,"settledMB":448,"peakMB":579,"oomKills":0,"limitHits":54334}
+{"swap":true,"browser":"firefox","limitMB":600,"scenario":"both","run":1,"ok":true,"launchMs":2370,"sheetMs":4455,"listMs":8772,"settledMB":379,"peakMB":580,"oomKills":0,"limitHits":160019}
+{"swap":true,"browser":"firefox","limitMB":600,"scenario":"both","run":2,"ok":true,"launchMs":2781,"sheetMs":4099,"listMs":6936,"settledMB":539,"peakMB":575,"oomKills":0,"limitHits":166088}
+{"swap":true,"browser":"firefox","limitMB":600,"scenario":"both","run":3,"ok":true,"launchMs":2909,"sheetMs":4313,"listMs":6996,"settledMB":548,"peakMB":581,"oomKills":0,"limitHits":164276}
