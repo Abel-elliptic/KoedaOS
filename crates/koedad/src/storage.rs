@@ -280,7 +280,10 @@ pub fn factory_reset(pin: &str) -> Res<()> {
 }
 
 /// ESPを読み書きできる状態で開き、終わったら必ず閉じる。
+/// 設定の保存、更新、起動の確定が重ならないよう、同時に1つだけ開く。
 pub fn with_esp<T>(write: bool, f: impl FnOnce(&str) -> Res<T>) -> Res<T> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dev = part(&boot_disk()?, 2);
     fs::create_dir_all(ESP).ctx("mount")?;
     let opt = if write { "rw,umask=0077,nosuid,nodev,noexec,sync" } else { "ro,umask=0077,nosuid,nodev,noexec" };

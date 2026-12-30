@@ -89,6 +89,8 @@ def t_daily():
         ok('USBメモリを自動で開く', v.wait('grep -rq hello /media/', 40)); mo = v.sh('grep /media/ /proc/mounts')[1]; ok('USB内の実行は禁止', all(o in mo for o in ('nosuid', 'nodev', 'noexec')))
         ok('ブラウザがUSBに書ける', v.sh('M=$(ls -d /media/*/ | head -1); P=$(systemctl show -p MainPID --value koeda-browser); nsenter -t $P -m setpriv --reuid=web --regid=web --init-groups touch "$M/w.txt"')[0] == 0)
         ok('安全な取り外し', v.ctl(cmd='usb_eject')['ok'] and v.sh('grep -q /media/ /proc/mounts')[0] == 1)
+        v.cmd('device_del', id='stick'); time.sleep(4); v.cmd('device_add', driver='usb-storage', bus='x.0', drive='st', id='stick2', removable=True)
+        ok('挿し直すとまた開く', v.wait('grep -rq hello /media/', 40)); v.cmd('device_del', id='stick2'); ok('いきなり抜いても残骸が残らない', v.wait('! grep -q /media/ /proc/mounts', 20))
         s = v.ctl(cmd='status')['data']['settings']; s.update(volume=33, timezone='Asia/Seoul', scale=125)
         ok('設定の変更', v.ctl(cmd='set_settings', settings=s)['ok']); ok('時刻帯の反映', 'KST' in v.sh('date')[1])
         ok('不正な設定を拒否', not v.ctl(cmd='set_settings', settings={**s, 'timezone': '../../etc/shadow'})['ok'])
@@ -106,6 +108,7 @@ def t_daily():
         t = [v.ctl(cmd='unlock', pin='x' * 8).get('error') for _ in range(7)]; ok('連続失敗で待たされる', any('wait' in (e or '') or 'many' in (e or '') for e in t), t[-1])
         time.sleep(65); v.type('newpin-77\n'); ok('新しいPINで解錠', v.wait('systemctl is-active -q koeda-browser', 90)); time.sleep(25); v.shot('again')
         ok('データが残る', v.sh('cat /home/web/keep.txt')[1].strip() == 'keep'); ok('設定が残る', v.ctl(cmd='status')['data']['settings']['volume'] == 33)
+        ok('表示倍率が再起動後も効く', '1.25' in v.sh('E=$(tr "\\0" "\\n" < /proc/$(pgrep -o koeda-panel)/environ | grep -E "^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR)=" | xargs); setpriv --reuid=koeda --regid=koeda --clear-groups env $E wlr-randr | grep Scale')[1])
         r = v.ctl(cmd='factory_reset', pin='wrong-pin'); ok('誤PINでは初期化しない', not r['ok'])
         time.sleep(3); r = v.ctl(cmd='factory_reset', pin='newpin-77'); ok('初期化', r['ok'], r.get('error', ''))
         try: v.p.wait(60)
@@ -132,7 +135,23 @@ def t_security():
         print(v.sh('systemctl --failed --no-legend; ls -l /run/koeda /run/koeda-web; sysctl kernel.kptr_restrict kernel.dmesg_restrict kernel.unprivileged_bpf_disabled kernel.yama.ptrace_scope')[1])
     finally: v.stop()
 
-T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security}
+def t_measure():
+    """仮想CPUの速さに左右されない値(読み込み量とメモリ)を測る"""
+    v = VM(usb('measure'), W, name='measure')
+    rd = lambda: int(v.sh("awk '{print $3}' /sys/block/sda/stat")[1]) // 2048
+    mem = lambda: v.sh("awk '/MemAvailable|SwapTotal|SwapFree/{print $1,int($2/1024)}' /proc/meminfo | tr '\\n' ' '")[1]
+    oom = lambda: v.sh("journalctl -k --no-pager | grep -c -i 'out of memory'")[1].strip()
+    try:
+        greeter(v); print('最初の画面まで: 読み込み', rd(), 'MB /', mem()); print(v.sh('systemd-analyze')[1])
+        v.trust_test_ca(); setup(v); time.sleep(45); print('ブラウザ起動後: 読み込み', rd(), 'MB /', mem())
+        v.sh('''P=$(systemctl show -p MainPID --value koeda-browser); nsenter -t $P -m setpriv --reuid=web --regid=web --init-groups true'''); v.key('ctrl', 't'); time.sleep(3)
+        v.type('docs.google.com/spreadsheets/d/'); u = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'; v.type(u); v.type('/edit\n')
+        for i in range(4): time.sleep(20); print(f'シートを開いて{(i + 1) * 20}秒:', mem()); v.shot(f'sheet{i}')
+        ok('メモリ不足の強制終了なし', oom() == '0')
+        print(v.sh("ps -eo rss,comm --sort=-rss | awk '{a[$2]+=$1}END{for(k in a)print int(a[k]/1024),k}' | sort -rn | head -12")[1])
+    finally: v.stop()
+
+T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security, 'measure': t_measure}
 if len(sys.argv) < 3: raise SystemExit(__doc__ + '\n試験名: ' + ' '.join(T))
 W = os.path.abspath(sys.argv[1]); os.makedirs(W, exist_ok=True)
 for n in sys.argv[2:]: print('##', n, flush=True); T[n]()

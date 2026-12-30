@@ -5,4 +5,4 @@ VERSION=1.0.0
 SLOT_MB=1280
 ESP_MB=256
 # 更新の配布元(末尾に /update.json が付く)。鍵は build/keys/update.pub(16進)
-UPDATE_URL=https://github.com/Abel-elliptic/AxiomOS/releases/latest/download
+UPDATE_URL=https://github.com/Abel-elliptic/KoedaOS/releases/latest/download

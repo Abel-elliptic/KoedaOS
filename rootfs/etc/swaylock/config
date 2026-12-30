@@ -2,7 +2,25 @@ color=1b1b1b
 image=/usr/share/koeda/wallpaper.jpg
 scaling=fill
 font=BIZ UDPGothic
-indicator-radius=90
-indicator-thickness=10
+font-size=22
+indicator-idle-visible
+indicator-radius=70
+indicator-thickness=2
 ignore-empty-password
 show-failed-attempts
+inside-color=111111b0
+inside-clear-color=111111b0
+inside-ver-color=111111b0
+inside-wrong-color=111111b0
+ring-color=ffffff70
+ring-clear-color=ffffffff
+ring-ver-color=ffffffff
+ring-wrong-color=ff9a8fff
+key-hl-color=ffffffff
+bs-hl-color=ff9a8fff
+separator-color=00000000
+line-uses-inside
+text-color=ffffffff
+text-clear-color=ffffffff
+text-ver-color=ffffffff
+text-wrong-color=ff9a8fff

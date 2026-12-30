@@ -1,7 +1,12 @@
 [Unit]
 Description=Mount USB storage %I
-After=koedad.service
+After=koedad.service dev-%i.device
+# いきなり抜かれたら、残ったマウントも片付ける
+BindsTo=dev-%i.device
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
 ExecStart=/usr/libexec/koedad usb-mount %I
+ExecStop=-/usr/bin/umount -l /media/%I
+ExecStop=-/usr/bin/rmdir /media/%I

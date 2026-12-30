@@ -159,9 +159,10 @@ impl Daemon {
         if new.bluetooth != old.bluetooth && self.st().phase == Phase::Ready {
             system::apply_bluetooth(new.bluetooth)?;
         }
-        self.st().settings = new.clone();
-        let _g = self.begin()?;
-        storage::save_settings(&new)
+        // 先に保存する。失敗したのに「変更なし」と扱って成功に見せないため
+        storage::save_settings(&new)?;
+        self.st().settings = new;
+        Ok(())
     }
 
     fn apply_update(&self) -> Res<()> {
