@@ -1,4 +1,4 @@
-//! 業務時間の予定。時間内は画面をつけたままにし、外では画面を消す・スリープする・電源を切る。
+//! 起動時間の予定。時間内は画面をつけたままにし、外では画面を消す・スリープする・電源を切る。
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -9,24 +9,37 @@ pub enum AfterHours {
     Off,
 }
 
+/// 休みの期間。月*100+日で、両端を含む。年をまたいでもよい。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Break {
+    pub from: u16,
+    pub to: u16,
+}
+
+impl Break {
+    fn has(&self, md: u16) -> bool {
+        if self.from <= self.to { (self.from..=self.to).contains(&md) } else { md >= self.from || md <= self.to }
+    }
+}
+
+/// 毎週
+pub const EVERY: u8 = 0b11111;
+pub const MAX_BREAKS: usize = 6;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Schedule {
     pub enabled: bool,
-    /// 毎週の曜日。bit0が月曜、bit6が日曜
-    pub days: u8,
-    /// 第n土曜。bit0が第1土曜
-    pub saturdays: u8,
+    /// 曜日(月曜から)ごとの、その月の第何回か。bit0が第1、bit4が第5
+    pub weeks: [u8; 7],
     /// 0時からの分
     pub start: u16,
     pub end: u16,
     /// 日本の祝日を休みにする
     pub skip_holidays: bool,
-    /// 毎年の休みを使う
-    pub skip_closed: bool,
-    /// 月*100+日。年をまたいでもよい
-    pub closed_from: u16,
-    pub closed_to: u16,
+    /// 毎年の休み
+    pub breaks: Vec<Break>,
     pub after: AfterHours,
 }
 
@@ -34,14 +47,11 @@ impl Default for Schedule {
     fn default() -> Self {
         Self {
             enabled: false,
-            days: 0b0011111,
-            saturdays: 0b01000,
+            weeks: [EVERY, EVERY, EVERY, EVERY, EVERY, 0, 0],
             start: 8 * 60,
             end: 17 * 60,
-            skip_holidays: true,
-            skip_closed: true,
-            closed_from: 1231,
-            closed_to: 103,
+            skip_holidays: false,
+            breaks: vec![],
             after: AfterHours::Screen,
         }
     }
@@ -123,26 +133,19 @@ fn valid_md(v: u16) -> bool {
 
 impl Schedule {
     pub fn validate(&self) -> Result<(), &'static str> {
-        let ok = self.days < 128
-            && self.saturdays < 32
+        let ok = self.weeks.iter().all(|w| *w <= EVERY)
             && self.start < self.end
             && self.end <= 24 * 60
-            && valid_md(self.closed_from)
-            && valid_md(self.closed_to)
-            && (!self.enabled || self.days != 0 || self.saturdays != 0);
+            && self.breaks.len() <= MAX_BREAKS
+            && self.breaks.iter().all(|b| valid_md(b.from) && valid_md(b.to))
+            && (!self.enabled || self.weeks != [0; 7]);
         if ok { Ok(()) } else { Err("schedule") }
     }
 
     pub fn works_on(&self, t: Date) -> bool {
-        let w = t.weekday();
-        let on = self.days >> w & 1 == 1 || (w == 5 && self.saturdays >> (t.d.div_ceil(7) - 1) & 1 == 1);
+        let on = self.weeks[t.weekday() as usize] >> (t.d.div_ceil(7) - 1) & 1 == 1;
         let md = (t.m * 100 + t.d) as u16;
-        let closed = if self.closed_from <= self.closed_to {
-            (self.closed_from..=self.closed_to).contains(&md)
-        } else {
-            md >= self.closed_from || md <= self.closed_to
-        };
-        on && !(self.skip_closed && closed) && !(self.skip_holidays && is_holiday(t))
+        on && !self.breaks.iter().any(|b| b.has(md)) && !(self.skip_holidays && is_holiday(t))
     }
 
     pub fn is_open(&self, n: &Now) -> bool {
@@ -167,6 +170,7 @@ pub struct Now {
     pub minute: u16,
 }
 
+#[cfg(unix)]
 /// 端末の時間帯での現在。dateコマンドを使い、時間帯の変更に追従する。
 pub fn now() -> Option<Now> {
     let o = std::process::Command::new("/usr/bin/date").arg("+%Y %-m %-d %-H %-M").output().ok()?;
@@ -186,7 +190,8 @@ mod tests {
         Now { date: d(v), minute: h * 60 + m }
     }
     fn on() -> Schedule {
-        Schedule { enabled: true, ..Default::default() }
+        // 平日と第4土曜。祝日と12月31日〜1月3日は休み
+        Schedule { enabled: true, weeks: [EVERY, EVERY, EVERY, EVERY, EVERY, 0b01000, 0], skip_holidays: true, breaks: vec![Break { from: 1231, to: 103 }], ..Default::default() }
     }
 
     /// 内閣府の祝日一覧(syukujitsu.csv、2026年12月30日取得)と、2022〜2027年の全日で一致する。
@@ -225,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn office_hours() {
+    fn weekly_hours() {
         let s = on();
         assert!(!s.is_open(&at(20270104, 7, 59)) && s.is_open(&at(20270104, 8, 0)));
         assert!(s.is_open(&at(20270104, 16, 59)) && !s.is_open(&at(20270104, 17, 0)));
@@ -249,10 +254,26 @@ mod tests {
     }
 
     #[test]
+    fn any_weekday_and_several_breaks() {
+        // 第1・第3月曜と毎週日曜。お盆と年末年始は休み
+        let s = Schedule {
+            enabled: true,
+            weeks: [0b00101, 0, 0, 0, 0, 0, EVERY],
+            breaks: vec![Break { from: 813, to: 816 }, Break { from: 1228, to: 105 }],
+            ..Default::default()
+        };
+        let open: Vec<u32> = (1..=31).filter(|x| s.works_on(d(20270800 + x))).collect();
+        assert_eq!(open, [1, 2, 8, 22, 29]);
+        assert!(!s.works_on(d(20270103)) && s.works_on(d(20270110)));
+    }
+
+    #[test]
     fn bad_schedules_are_rejected() {
         assert!(on().validate().is_ok());
         assert!(Schedule { start: 1020, end: 480, ..on() }.validate().is_err());
-        assert!(Schedule { closed_from: 1131, ..on() }.validate().is_err());
-        assert!(Schedule { days: 0, saturdays: 0, ..on() }.validate().is_err());
+        assert!(Schedule { breaks: vec![Break { from: 1131, to: 103 }], ..on() }.validate().is_err());
+        assert!(Schedule { weeks: [0; 7], ..on() }.validate().is_err());
+        assert!(Schedule { weeks: [32, 0, 0, 0, 0, 0, 0], ..on() }.validate().is_err());
+        assert!(Schedule { breaks: vec![Break { from: 101, to: 102 }; 7], ..on() }.validate().is_err());
     }
 }

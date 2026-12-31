@@ -1,4 +1,4 @@
-//! 本体の時計(RTC)に、次の業務開始で起きるよう予約する。電源を切った状態から起きるかは機種による。
+//! 本体の時計(RTC)に、次の開始時刻で起きるよう予約する。電源を切った状態から起きるかは機種による。
 //! 24時間より先を予約できない時計が多いので、その場合は途中で一度起きて予約し直す。
 use crate::util::*;
 use koeda_common::schedule::{now, Schedule};
@@ -18,7 +18,7 @@ fn secs(path: &str) -> Option<i64> {
     read(path).and_then(|v| v.parse().ok())
 }
 
-/// 次の業務開始までの秒数
+/// 次の開始時刻までの秒数
 fn until_start(s: &Schedule) -> Option<i64> {
     let (t, _) = s.next_start(&now()?)?;
     let at = format!("{:04}-{:02}-{:02} {:02}:{:02}", t.y, t.m, t.d, s.start / 60, s.start % 60);
@@ -34,7 +34,7 @@ fn set(wait: i64) -> std::io::Result<()> {
     std::fs::write(ALARM, format!("+{wait}"))
 }
 
-/// 今の予約が次の業務開始と合っていなければ、予約し直す。
+/// 今の予約が次の開始時刻と合っていなければ、予約し直す。
 /// 時計が後から補正されることがあるので、前回の計算ではなく実際の予約と比べる。
 pub fn arm(s: &Schedule) {
     static ONE: Mutex<()> = Mutex::new(());
@@ -64,7 +64,7 @@ pub fn arm(s: &Schedule) {
     }
 }
 
-/// 業務開始か、人の操作で起きるまで眠る。中継ぎで起きただけなら、予約し直してまた眠る。
+/// 開始時刻か、人の操作で起きるまで眠る。中継ぎで起きただけなら、予約し直してまた眠る。
 pub fn sleep(schedule: impl Fn() -> Schedule) {
     static BUSY: AtomicBool = AtomicBool::new(false);
     if BUSY.swap(true, Ordering::SeqCst) {

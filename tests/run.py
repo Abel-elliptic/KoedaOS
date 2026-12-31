@@ -140,7 +140,7 @@ def lit(v, name):
     return float(subprocess.check_output(['identify', '-format', '%[fx:mean]', v.shot(name)])) > .05
 
 def t_hours(fw='bios'):
-    """業務時間。時計を進めて、消灯・ロック・自動復帰・起きる予約を確かめる"""
+    """起動時間。時計を進めて、消灯・ロック・自動復帰・起きる予約を確かめる"""
     n = 'hours-' + fw; v = VM(usb(n), W, name=n, fw=fw, gpu='VGA')  # virtioの画面装置はスリープから復帰しない
     env = 'E=$(tr "\\0" "\\n" < /proc/$(pgrep -o koeda-panel)/environ | grep -E "^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR)=" | xargs); setpriv --reuid=koeda --regid=koeda --clear-groups env $E '
     clock = lambda t: v.sh(f'date -s "{t}"')
@@ -152,11 +152,11 @@ def t_hours(fw='bios'):
     try:
         greeter(v); setup(v); time.sleep(8); v.sh('systemctl stop systemd-timesyncd')
         st = v.ctl(cmd='status')['data']; s = st['settings']; ok('起きる予約に対応', st['wakes'])
-        s['schedule'].update(start=1020, end=480); ok('逆の時間を拒否', not v.ctl(cmd='set_settings', settings=s)['ok'])
+        s['schedule'].update(weeks=[31] * 5 + [8, 0], skip_holidays=True, breaks=[{'from': 1231, 'to': 103}], start=1020, end=480); ok('逆の時間を拒否', not v.ctl(cmd='set_settings', settings=s)['ok'])
         s['schedule'].update(start=480, end=1020, enabled=True)
         clock('2026-12-30 16:59:00'); ok('設定', v.ctl(cmd='set_settings', settings=s)['ok']); time.sleep(8)
-        ok('業務時間内は消灯もロックもしない', 'timeout' not in idle(), idle())
-        clock('2026-12-30 17:00:05'); time.sleep(8); ok('業務時間後は片付けを待つ', 'timeout 300 /usr/bin/koeda-panel close' in idle())
+        ok('起動時間内は消灯もロックもしない', 'timeout' not in idle(), idle())
+        clock('2026-12-30 17:00:05'); time.sleep(8); ok('起動時間後は片付けを待つ', 'timeout 300 /usr/bin/koeda-panel close' in idle())
         v.sh(env + 'koeda-panel close'); time.sleep(3); ok('ロックして消灯', locked() and 'off' in screen() and not lit(v, 'closed'))
         time.sleep(60); a = alarm() - int(v.sh('date +%s')[1]); w = epoch('2027-01-04 08:00') - int(v.sh('date +%s')[1]); ok('起きる予約(先すぎる場合は23時間以内の中継ぎ)', abs(a - w) < 5 or 74000 < a <= 82800, f'{a}秒後/開始まで{w}秒')
         for t in ('2026-12-31 09:00', '2027-01-02 09:00', '2027-01-03 09:00'): clock(t); time.sleep(7); ok(f'{t}は開かない', locked() and 'off' in screen())
@@ -202,7 +202,25 @@ def t_measure():
         print(v.sh("ps -eo rss,comm --sort=-rss | awk '{a[$2]+=$1}END{for(k in a)print int(a[k]/1024),k}' | sort -rn | head -12")[1])
     finally: v.stop()
 
-T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security, 'measure': t_measure, 'hours': t_hours, 'hours-secure': lambda: t_hours('secure')}
+def t_tabs():
+    """同じシートをタブで増やし、残りメモリと、開き直しや強制終了の有無を見る"""
+    v = VM(usb('tabs'), W, name='tabs')
+    try:
+        greeter(v); v.trust_test_ca(); setup(v); time.sleep(40)
+        log = lambda: v.sh("journalctl -b --no-pager | grep -E -i 'out of memory|segfault|fatal signal' | wc -l")[1].strip()
+        for n in range(1, 9):
+            # 打ち間違いを避けるため、起動中のブラウザへURLを直接渡す
+            v.sh("P=$(systemctl show -p MainPID --value koeda-browser); (tr '\\0' '\\n' < /proc/$P/environ | grep -E '^(HOME|XDG_RUNTIME_DIR|WAYLAND_DISPLAY|DBUS)' > /tmp/e); "
+                 "nsenter -t $P -m setpriv --reuid=web --regid=web --init-groups env $(cat /tmp/e) /usr/lib/chromium/chromium --ozone-platform=wayland "
+                 f"'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?t={n}' >/dev/null 2>&1", 120)
+            time.sleep(40)
+            print(f'シート{n}枚:', v.sh("awk '/MemAvailable|SwapFree|SwapTotal/{print $1,int($2/1024)}' /proc/meminfo | tr '\\n' ' '; echo -n ' 描画プロセス '; pgrep -fc 'type=renderer'; echo -n ' 待たされた割合 '; head -1 /proc/pressure/memory")[1].replace('\n', ' '), 'エラー', log(), flush=True)
+            v.shot(f'tab{n}')
+        ok('強制終了なし', log() == '0')
+        v.key('ctrl', '2'); time.sleep(25); v.shot('back'); ok('最初のシートに戻れる', lit(v, 'back'))
+    finally: v.stop()
+
+T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security, 'measure': t_measure, 'tabs': t_tabs, 'hours': t_hours, 'hours-secure': lambda: t_hours('secure')}
 if len(sys.argv) < 3: raise SystemExit(__doc__ + '\n試験名: ' + ' '.join(T))
 W = os.path.abspath(sys.argv[1]); os.makedirs(W, exist_ok=True)
 for n in sys.argv[2:]: print('##', n, flush=True); T[n]()

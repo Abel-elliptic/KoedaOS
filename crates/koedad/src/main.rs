@@ -348,7 +348,7 @@ fn update_loop(d: Arc<Daemon>) {
     }
 }
 
-/// 業務時間外で、次の開始まで3分より長い。
+/// 起動時間外で、次の開始まで3分より長い。
 fn closed_for_long(s: &Schedule) -> bool {
     schedule::now().is_some_and(|n| s.enabled && !s.is_open(&n) && s.next_start(&n).is_some_and(|(_, w)| w > 3))
 }
@@ -418,7 +418,7 @@ fn main() -> std::process::ExitCode {
         eprintln!("notify: {e}");
     }
 
-    // 電源ボタンで切られても次の業務開始に起きるよう、常に予約しておく
+    // 電源ボタンで切られても次の開始時刻に起きるよう、常に予約しておく
     let w = d.clone();
     std::thread::spawn(move || loop {
         let (s, locked) = {

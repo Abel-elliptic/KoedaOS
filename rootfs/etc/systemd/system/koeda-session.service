@@ -26,6 +26,26 @@ OOMScoreAdjust=-800
 NoNewPrivileges=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# 画面側は通信をしない。乗っ取られても、外への送信やシステムの変更ができないようにする
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+ProtectSystem=strict
+ReadWritePaths=/home/koeda
+InaccessiblePaths=/data -/home/web -/media
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+SystemCallFilter=~@clock @cpu-emulation @debug @module @mount @obsolete @raw-io @reboot @swap
+SystemCallErrorNumber=EPERM
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

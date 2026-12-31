@@ -34,6 +34,8 @@ struct Panel {
     closed: bool,
     pointer: Option<wl_pointer::WlPointer>,
     x: f64,
+    /// マウスが乗っている範囲
+    hover: Option<usize>,
     /// クリックできる範囲と、開く設定ページ
     zones: Vec<(f32, f32, &'static str)>,
     status: Option<Status>,
@@ -51,7 +53,6 @@ impl Panel {
         let mut c = Canvas::new(w, h, 0x1b1b1b);
         let s = self.scale as f32;
         let (px, pad) = (14.0 * s, 14.0 * s);
-        self.zones.clear();
         let ja = self.status.as_ref().is_none_or(|s| s.settings.lang == "ja");
         let t = |j: &'static str, e: &'static str| if ja { j } else { e };
 
@@ -79,6 +80,10 @@ impl Panel {
                 left.push((t("お試し中(保存されません)", "Trial (nothing is saved)").into(), "about", 0xffe08a));
             }
         }
+        if let Some((a, b, _)) = self.hover.and_then(|i| self.zones.get(i)) {
+            c.fill((a * s) as u32, (b * s) as u32, 0x343434);
+        }
+        self.zones.clear();
         let base = self.font.baseline(px, h as f32);
         let mut x = 0.0;
         for (text, page, color) in left {
@@ -116,6 +121,16 @@ impl Panel {
         self.surface.damage_buffer(0, 0, w, h);
         self.surface.commit();
         Ok(())
+    }
+
+    /// 乗っている項目が変わったときだけ描き直す。
+    fn moved(&mut self, x: f64) {
+        self.x = x;
+        let at = self.zones.iter().position(|(a, b, _)| (x as f32) >= *a && (x as f32) < *b);
+        if at != self.hover {
+            self.hover = at;
+            self.dirty = true;
+        }
     }
 
     fn click(&mut self) {
@@ -171,7 +186,8 @@ impl Dispatch<wl_seat::WlSeat, ()> for Panel {
 impl Dispatch<wl_pointer::WlPointer, ()> for Panel {
     fn event(p: &mut Self, _: &wl_pointer::WlPointer, e: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match e {
-            wl_pointer::Event::Enter { surface_x, .. } | wl_pointer::Event::Motion { surface_x, .. } => p.x = surface_x,
+            wl_pointer::Event::Enter { surface_x, .. } | wl_pointer::Event::Motion { surface_x, .. } => p.moved(surface_x),
+            wl_pointer::Event::Leave { .. } => p.moved(-1.0),
             wl_pointer::Event::Button { button: BTN_LEFT, state: WEnum::Value(wl_pointer::ButtonState::Released), .. } => p.click(),
             _ => {}
         }
@@ -212,7 +228,7 @@ fn apply_scale(percent: u16) {
     }
 }
 
-/// 業務時間の予定から見た、いまの状態。
+/// 起動時間の予定から見た、いまの状態。
 #[derive(Clone, Copy, PartialEq)]
 enum Hours {
     /// 予定を使わない
@@ -229,7 +245,7 @@ fn hours(s: &Status) -> Hours {
     }
 }
 
-/// 業務時間外は、この秒数だけ操作がなければ片付ける。
+/// 起動時間外は、この秒数だけ操作がなければ片付ける。
 const CLOSE_AFTER: &str = "300";
 const SCREEN_OFF: &str = "/usr/bin/wlopm --off '*'";
 const SCREEN_ON: &str = "/usr/bin/wlopm --on '*'";
@@ -277,7 +293,7 @@ fn swaylock() -> Option<rustix::process::Pid> {
     })
 }
 
-/// 業務終了による自動ロックの印。手動のロックは、朝になっても自動では開けない。
+/// 終了時刻による自動ロックの印。手動のロックは、朝になっても自動では開けない。
 fn mark() -> Option<std::path::PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::Path::new(&d).join("koeda-closed"))
 }
@@ -324,7 +340,7 @@ fn locker() -> ExitCode {
     }
 }
 
-/// 業務時間外の片付け。ロックしてから、設定どおりに画面を消す・スリープする・電源を切る。
+/// 起動時間外の片付け。ロックしてから、設定どおりに画面を消す・スリープする・電源を切る。
 fn close() -> ExitCode {
     let Ok(s) = call::<Status>(&Request::Status, Duration::from_secs(5)) else { return ExitCode::FAILURE };
     if hours(&s) != Hours::Closed {
@@ -359,7 +375,7 @@ fn close() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// 業務開始。画面をつけ、業務終了で自動ロックしたものだけを開ける。
+/// 開始時刻。画面をつけ、終了時刻で自動ロックしたものだけを開ける。
 fn open_up() {
     screen(SCREEN_ON);
     if mark().is_some_and(|m| std::fs::remove_file(m).is_ok()) {
@@ -433,7 +449,8 @@ fn panel() -> Result<(), Box<dyn std::error::Error>> {
         dirty: false,
         closed: false,
         pointer: None,
-        x: 0.0,
+        x: -1.0,
+        hover: None,
         zones: vec![],
         status: None,
         clock: String::new(),
@@ -480,7 +497,7 @@ fn panel() -> Result<(), Box<dyn std::error::Error>> {
                     idle_child = idle(now.1, now.2, now.3);
                     applied = Some(now);
                 }
-                p.dirty |= p.clock != clock || p.status.as_ref().is_none_or(|o| shown(o) != shown(&s));
+                p.dirty |= p.clock != clock || p.status.as_ref().is_none_or(|o| !same(o, &s));
                 p.clock = clock;
                 p.status = Some(s);
             }
@@ -493,9 +510,18 @@ fn panel() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 表示に関わる部分だけを比べ、無駄な再描画を避ける。
-fn shown(s: &Status) -> (bool, bool, Option<&str>, Option<u8>, bool, bool, Option<&str>, u8, &str) {
-    (s.online, s.wired, s.ssid.as_deref(), s.battery, s.charging, s.usb, s.update_ready.as_deref(), s.settings.volume, &s.settings.lang)
+/// 表示に関わる部分が同じか。違うときだけ描き直す。
+fn same(a: &Status, b: &Status) -> bool {
+    a.online == b.online
+        && a.wired == b.wired
+        && a.ssid == b.ssid
+        && a.battery == b.battery
+        && a.charging == b.charging
+        && a.usb == b.usb
+        && a.ephemeral == b.ephemeral
+        && a.update_ready == b.update_ready
+        && a.settings.volume == b.settings.volume
+        && a.settings.lang == b.settings.lang
 }
 
 fn main() -> ExitCode {

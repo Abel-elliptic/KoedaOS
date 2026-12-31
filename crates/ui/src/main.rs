@@ -1,8 +1,12 @@
 //! 起動時の画面(初回設定・PIN)と設定画面。特権は持たず、操作はすべてkoedadに頼む。
 slint::include_modules!();
 
-use koeda_common::schedule::{self, AfterHours, Schedule};
-use koeda_common::*;
+#[cfg_attr(target_arch = "wasm32", path = "web.rs")]
+mod platform;
+
+use koeda_common::schedule::{AfterHours, Break, Schedule, EVERY};
+use koeda_common::{valid_pin, AudioCard, BtDevice, Disk, Phase, Request, Settings, Status, WifiNetwork, KEYMAPS, LANGS, SCALES};
+use platform::*;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::cell::RefCell;
 use std::process::ExitCode;
@@ -71,18 +75,6 @@ fn strings(v: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(v.into_iter().map(SharedString::from).collect::<Vec<_>>()))
 }
 
-/// 裏で処理し、結果を画面のスレッドへ返す。
-fn background<C, T>(w: Weak<C>, work: impl FnOnce() -> Result<T, String> + Send + 'static, done: impl FnOnce(C, Result<T, String>) + Send + 'static)
-where
-    C: ComponentHandle + 'static,
-    T: Send + 'static,
-{
-    std::thread::spawn(move || {
-        let r = work();
-        let _ = w.upgrade_in_event_loop(move |c| done(c, r));
-    });
-}
-
 fn unit(req: Request, t: Duration) -> Result<(), String> {
     call::<serde_json::Value>(&req, t).map(drop)
 }
@@ -112,10 +104,14 @@ fn greeter() -> Result<(), slint::PlatformError> {
     }
     let ui = Greeter::new()?;
     // なくても動く。解錠後はこの画面ごと終わるので、メモリは残らない
-    if let Ok(img) = slint::Image::load_from_path(std::path::Path::new("/usr/share/koeda/wallpaper.jpg")) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(img) = image("logo") {
+        ui.set_logo(img);
+    }
+    if let Some(img) = wallpaper() {
         ui.set_wallpaper(img);
     }
-    ui.window().set_fullscreen(true);
+    ui.window().set_fullscreen(cfg!(not(target_arch = "wasm32")));
     let settings = Rc::new(RefCell::new(Settings::default()));
     let disks: Rc<RefCell<Vec<Disk>>> = Default::default();
 
@@ -190,14 +186,12 @@ fn greeter() -> Result<(), slint::PlatformError> {
         ui.set_busy(true);
         ui.set_progress(0.0);
         let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (d2, w2) = (done.clone(), w.clone());
-        std::thread::spawn(move || {
-            while !d2.load(std::sync::atomic::Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_secs(1));
-                if let Ok(Status { progress: Some(p), .. }) = call::<Status>(&Request::Status, SHORT) {
-                    let _ = w2.upgrade_in_event_loop(move |ui| ui.set_progress(p as f32 / 100.0));
-                }
+        let d2 = done.clone();
+        watch(w.clone(), 1, move |ui, s| {
+            if let Some(p) = s.progress {
+                ui.set_progress(p as f32 / 100.0);
             }
+            !d2.load(std::sync::atomic::Ordering::Relaxed)
         });
         background(w.clone(), move || {
             let r = unit(Request::Install { disk: d.name }, INSTALL);
@@ -314,12 +308,26 @@ const LOCKS: [u16; 4] = [5, 10, 30, 0];
 const STEP: u16 = 15;
 const AFTER: [AfterHours; 3] = [AfterHours::Screen, AfterHours::Sleep, AfterHours::Off];
 
-fn bits(v: u8, n: usize) -> ModelRc<bool> {
-    ModelRc::new(VecModel::from((0..n).map(|i| v >> i & 1 == 1).collect::<Vec<_>>()))
+fn show_weeks(ui: &SettingsWindow, w: &[u8; 7]) {
+    let flags = |f: &dyn Fn(usize) -> bool, n: usize| ModelRc::new(VecModel::from((0..n).map(f).collect::<Vec<_>>()));
+    ui.set_sched_cells(flags(&|i| w[i % 7] >> (i / 7) & 1 == 1, 35));
+    show_days(ui, w);
 }
 
-fn to_bits(m: ModelRc<bool>) -> u8 {
-    m.iter().enumerate().fold(0, |a, (i, b)| a | (b as u8) << i)
+fn show_days(ui: &SettingsWindow, w: &[u8; 7]) {
+    let (all, some) = (ui.get_sched_all(), ui.get_sched_some());
+    for (i, w) in w.iter().enumerate() {
+        all.set_row_data(i, *w == EVERY);
+        some.set_row_data(i, *w != 0);
+    }
+}
+
+fn read_weeks(ui: &SettingsWindow) -> [u8; 7] {
+    let mut w = [0; 7];
+    for (i, on) in ui.get_sched_cells().iter().enumerate().take(35) {
+        w[i % 7] |= (on as u8) << (i / 7);
+    }
+    w
 }
 
 fn show_schedule(ui: &SettingsWindow, s: &Schedule) {
@@ -329,16 +337,15 @@ fn show_schedule(ui: &SettingsWindow, s: &Schedule) {
     ui.set_month_days(name(d, 31));
     ui.set_times(strings((0..=1440 / STEP).map(|i| format!("{}:{:02}", i * STEP / 60, i * STEP % 60)).collect::<Vec<_>>()));
     ui.set_sched_on(s.enabled);
-    ui.set_sched_days(bits(s.days, 7));
-    ui.set_sched_sats(bits(s.saturdays, 5));
+    show_weeks(ui, &s.weeks);
+    ui.set_sched_weeks(s.weeks.iter().any(|w| *w != 0 && *w != EVERY));
     ui.set_sched_start((s.start / STEP) as i32);
     ui.set_sched_end((s.end / STEP) as i32);
     ui.set_sched_holidays(s.skip_holidays);
-    ui.set_sched_closed(s.skip_closed);
-    ui.set_closed_m1(s.closed_from as i32 / 100 - 1);
-    ui.set_closed_d1(s.closed_from as i32 % 100 - 1);
-    ui.set_closed_m2(s.closed_to as i32 / 100 - 1);
-    ui.set_closed_d2(s.closed_to as i32 % 100 - 1);
+    let at = |v: u16| (v as i32 / 100 - 1, v as i32 % 100 - 1);
+    ui.set_breaks(ModelRc::new(VecModel::from(
+        s.breaks.iter().map(|b| (at(b.from), at(b.to))).map(|((m1, d1), (m2, d2))| BreakRow { m1, d1, m2, d2 }).collect::<Vec<_>>(),
+    )));
     ui.set_sched_after(AFTER.iter().position(|a| *a == s.after).unwrap_or(0) as i32);
     show_next(ui, s);
 }
@@ -347,14 +354,11 @@ fn read_schedule(ui: &SettingsWindow) -> Schedule {
     let md = |m: i32, d: i32| ((m.max(0) + 1) * 100 + d.max(0) + 1) as u16;
     Schedule {
         enabled: ui.get_sched_on(),
-        days: to_bits(ui.get_sched_days()),
-        saturdays: to_bits(ui.get_sched_sats()),
+        weeks: read_weeks(ui),
         start: ui.get_sched_start().max(0) as u16 * STEP,
         end: ui.get_sched_end().max(0) as u16 * STEP,
         skip_holidays: ui.get_sched_holidays(),
-        skip_closed: ui.get_sched_closed(),
-        closed_from: md(ui.get_closed_m1(), ui.get_closed_d1()),
-        closed_to: md(ui.get_closed_m2(), ui.get_closed_d2()),
+        breaks: ui.get_breaks().iter().map(|b| Break { from: md(b.m1, b.d1), to: md(b.m2, b.d2) }).collect(),
         after: AFTER[(ui.get_sched_after().max(0) as usize).min(AFTER.len() - 1)],
     }
 }
@@ -362,7 +366,7 @@ fn read_schedule(ui: &SettingsWindow) -> Schedule {
 /// 設定が思いどおりか確かめられるよう、次に始まる日時を示す。
 fn show_next(ui: &SettingsWindow, s: &Schedule) {
     let j = ja(ui);
-    let text = match schedule::now().and_then(|n| s.next_start(&n)) {
+    let text = match now().and_then(|n| s.next_start(&n)) {
         Some((t, _)) => {
             let w = t.weekday() as usize;
             let (h, m) = (s.start / 60, s.start % 60);
@@ -438,6 +442,7 @@ fn settings_window(page: &str) -> Result<(), slint::PlatformError> {
             n.audio_card = c.id.clone();
         }
         n.schedule = read_schedule(&ui);
+        show_days(&ui, &n.schedule.weeks);
         if n == *current.borrow() {
             return;
         }
@@ -453,6 +458,30 @@ fn settings_window(page: &str) -> Result<(), slint::PlatformError> {
         });
     });
 
+    let w = ui.as_weak();
+    ui.on_toggle_day(move |d| {
+        let ui = w.unwrap();
+        let mut v = read_weeks(&ui);
+        let Some(x) = v.get_mut(d.max(0) as usize) else { return };
+        *x = if *x == EVERY { 0 } else { EVERY };
+        show_weeks(&ui, &v);
+        ui.invoke_save();
+    });
+    let w = ui.as_weak();
+    ui.on_add_break(move || {
+        let ui = w.unwrap();
+        let mut v: Vec<BreakRow> = ui.get_breaks().iter().collect();
+        v.push(BreakRow { m1: 11, d1: 30, m2: 0, d2: 2 });
+        ui.set_breaks(ModelRc::new(VecModel::from(v)));
+        ui.invoke_save();
+    });
+    let w = ui.as_weak();
+    ui.on_remove_break(move |i| {
+        let ui = w.unwrap();
+        let v: Vec<BreakRow> = ui.get_breaks().iter().enumerate().filter(|(k, _)| *k as i32 != i).map(|(_, b)| b).collect();
+        ui.set_breaks(ModelRc::new(VecModel::from(v)));
+        ui.invoke_save();
+    });
     let w = ui.as_weak();
     ui.on_open_page(move |p| if p == "wifi" { s_scan(w.clone()) });
     let w = ui.as_weak();
@@ -501,7 +530,7 @@ fn settings_window(page: &str) -> Result<(), slint::PlatformError> {
     let w = ui.as_weak();
     ui.on_eject(move || work(&w, Request::UsbEject, "USBメモリを抜いてかまいません。", "You can remove the USB drive.", |_| ()));
     ui.on_lock(|| {
-        let _ = std::process::Command::new("/usr/bin/koeda-panel").arg("lock").spawn();
+        lock_screen();
         let _ = slint::quit_event_loop();
     });
     ui.on_power(|k| power(&k));
@@ -509,14 +538,9 @@ fn settings_window(page: &str) -> Result<(), slint::PlatformError> {
     if page == "wifi" {
         s_scan(ui.as_weak());
     }
-    let w = ui.as_weak();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(2));
-        if let Ok(st) = call::<Status>(&Request::Status, SHORT) {
-            if w.upgrade_in_event_loop(move |ui| show_status(&ui, &st)).is_err() {
-                return;
-            }
-        }
+    watch(ui.as_weak(), 2, |ui, st| {
+        show_status(ui, &st);
+        true
     });
     ui.run()
 }
@@ -578,7 +602,7 @@ fn bt_scan(w: Weak<SettingsWindow>) {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().collect();
+    let args = args();
     let r = match args.get(1).map(String::as_str) {
         Some("greeter") => greeter(),
         Some("settings") => settings_window(args.get(2).map_or("wifi", String::as_str)),

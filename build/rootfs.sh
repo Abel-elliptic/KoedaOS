@@ -94,13 +94,30 @@ cd /
   rm -rf usr/bin/{apt*,dpkg*,perl*} usr/lib/apt usr/lib/dpkg var/lib/dpkg/{info,triggers,updates}
   find usr/lib/chromium/locales -name '*.pak*' ! -name 'ja.*' ! -name 'ja_*' ! -name 'en-US*' ! -name 'en-GB*' -delete
   find usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'ja*' ! -name 'en*' ! -name locale.alias -exec rm -rf {} +
-  # 使わない種類のカーネル部品
-  rm -rf usr/lib/modules/*/kernel/{arch/x86/kvm,virt,drivers/parport,sound/firewire,drivers/{infiniband,isdn,media/{pci,tuners,dvb-frontends},firewire,scsi/{lpfc,qla2xxx,mpt3sas,megaraid,bfa},net/{ethernet/{mellanox,chelsio,netronome,broadcom/bnx2x,qlogic,cavium,sfc},hamradio,arcnet,can},gpu/drm/{nouveau,amd},staging,comedi},fs/{ocfs2,gfs2,ceph,smb,nfs,nfsd,afs,coda,orangefs,jfs,ntfs,reiserfs,ufs,hfs,hfsplus,minix,sysv,bcachefs,btrfs,xfs,f2fs,nilfs2},net/{sctp,dccp,tipc,rds,ax25,netrom,rose,can,batman-adv,ceph,openvswitch,mpls,smc}}
-  rm -rf usr/lib/firmware/{nvidia,amdgpu,radeon,qcom,mrvl/prestera,netronome,liquidio,mellanox,cavium,cxgb*,qed,bnx2x*}
+  # 使わない種類のカーネル部品。攻撃に使える入口も減る
+  ( cd usr/lib/modules/*/kernel
+    find fs -mindepth 1 -maxdepth 1 ! -name nls ! -name ext4 ! -name jbd2 ! -name mbcache.ko.xz ! -name fat ! -name exfat ! -name ntfs3 ! -name isofs ! -name overlayfs ! -name squashfs ! -name fuse ! -name configfs ! -name efivarfs ! -name autofs ! -name binfmt_misc.ko.xz -exec rm -rf {} +
+    find net -mindepth 1 -maxdepth 1 ! -name netfilter ! -name mac80211 ! -name wireless ! -name bluetooth ! -name ipv4 ! -name ipv6 ! -name core ! -name rfkill ! -name qrtr ! -name packet ! -name llc ! -name 802 ! -name unix ! -name tls ! -name 6lowpan -exec rm -rf {} +
+    find net/ipv4 net/ipv6 -mindepth 1 -maxdepth 1 ! -name netfilter ! -name 'tcp_bbr*' ! -name 'udp_tunnel*' ! -name 'ip6_udp_tunnel*' ! -name 'tunnel*' -exec rm -rf {} +
+    find drivers/net -mindepth 1 -maxdepth 1 ! -name wireless ! -name ethernet ! -name usb ! -name phy ! -name mdio ! -name pcs ! -name 'mii*' ! -name 'mdio*' ! -name 'virtio_net*' ! -name 'net_failover*' ! -name vmxnet3 -exec rm -rf {} +
+    find drivers/net/ethernet -mindepth 1 -maxdepth 1 ! -name intel ! -name realtek ! -name atheros ! -name broadcom ! -name marvell ! -name nvidia ! -name via ! -name asix ! -name jme.ko.xz ! -name silan ! -name sis -exec rm -rf {} +
+    rm -rf drivers/net/ethernet/intel/{ice,i40e,iavf,ixgbe,ixgbevf,idpf,fm10k} drivers/net/ethernet/broadcom/{bnx2x,bnxt} drivers/net/ethernet/marvell/{octeontx2,octeon_ep,octeon_ep_vf,prestera}
+    find drivers/media -mindepth 1 -maxdepth 1 ! -name mc ! -name cec ! -name rc -exec rm -rf {} +
+    find drivers/scsi -mindepth 1 -maxdepth 1 ! -name 'sd_mod*' ! -name 'sg.*' ! -name 'scsi_mod*' ! -name 'scsi_common*' ! -name 'virtio_scsi*' -exec rm -rf {} +
+    find drivers/md -mindepth 1 -maxdepth 1 ! -name 'dm-mod*' ! -name 'dm-crypt*' -exec rm -rf {} +
+    rm -rf arch/x86/kvm virt sound/{firewire,xen,synth,isa,drivers/opl3,drivers/vx} \
+      drivers/{parport,infiniband,isdn,firewire,staging,comedi,target,atm,mtd,message,xen,vfio,vhost,edac,accel,iio,hv,fpga,ntb,nvdimm,dax,uio,w1,pcmcia,gnss,most,counter,nfc,tee,visorbus,greybus,net/ethernet/sfc} \
+      drivers/gpu/drm/{nouveau,amd,radeon,mgag200,ast,vmwgfx,xe} drivers/block/{drbd,aoe,rbd*,nbd*,null_blk,rnbd,xen*,ublk*,floppy*,mtip32xx,pktcdvd*} drivers/nvme/target drivers/nvme/host/{nvme-tcp*,nvme-rdma*,nvme-fc*,nvme-fabrics*} drivers/usb/{gadget,atm,misc/sisusbvga,usbip,image} drivers/char/{ipmi,pcmcia,xillybus} drivers/input/{joystick,gameport,touchscreen/usbtouch*} )
+  rm -rf usr/lib/firmware/{nvidia,amdgpu,radeon,qcom,mrvl/prestera,netronome,liquidio,mellanox,cavium,cxgb*,qed,bnx2x*,ath11k/{IPQ*,QCN*,WCN6750,QCA6698AQ},ath12k/{IPQ*,QCN*},ath10k/{WCN3990,QCA4019,QCA9984,QCA9888,QCA99X0},intel/{ice,qat*,ipu*,vsc,avs},qat*,mediatek/{mt81*,mt798*,mt799*,mt7915*,mt7916*,sof*,mt8*},ti/{vpdma*,tas*},ath9k_htc/.keep,cypress,dpaa2,s5p*,v4l*,dvb*,vpu*,ueagle*,go7007,cis,isci,phanfw*,ql2*,ct2*,ctfw*,cbfw*}
+  # 使う部品のないライブラリ(GTK 2、パッケージ管理、つづり検査)
+  rm -rf usr/lib/x86_64-linux-gnu/{libapt-*,libgtk-x11-2.0.*,libgdk-x11-2.0.*,gtk-2.0,libgtk2.0-0t64,libaspell.*,libpspell.*,enchant-2} usr/lib/aspell usr/share/{doc-base,sounds,wayland-sessions,games,vim,nano,emacs*}
+  # 著作権表示(copyright)は配布に必要なので残す
+  find usr/share/doc -type f ! -name copyright -delete; find usr/share/doc -type d -empty -delete
   rm -f usr/lib/udev/rules.d/90-alsa-restore.rules
   # Xwaylandは使わないが、消すとlabwcが起動しないので残す
   find usr/lib/firmware -xtype l -delete
 C
+build/check.py "$work" "$k"
 chroot "$work" /usr/sbin/depmod "$k"
 mksquashfs "$work" "$out/root.squashfs" -noappend -comp zstd -Xcompression-level "${ZLEVEL:-19}" -b 256K -quiet -no-progress
 size=$(stat -c %s "$out/root.squashfs")

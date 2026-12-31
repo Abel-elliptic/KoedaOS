@@ -20,6 +20,8 @@ MemoryDenyWriteExecute=yes
 RestrictRealtime=yes
 RestrictNamespaces=yes
 SystemCallArchitectures=native
+SystemCallFilter=~@cpu-emulation @debug @module @obsolete
+SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_ALG
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_IPC_LOCK CAP_SYS_RAWIO CAP_MKNOD CAP_KILL CAP_SYS_RESOURCE CAP_SYS_NICE
 

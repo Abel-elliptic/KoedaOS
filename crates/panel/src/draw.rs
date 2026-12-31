@@ -17,6 +17,16 @@ impl Canvas {
     pub fn bytes(&self) -> &[u8] {
         &self.px
     }
+    /// 横の範囲を、上下いっぱいに塗る。
+    pub fn fill(&mut self, from: u32, to: u32, color: u32) {
+        let c = color.to_le_bytes();
+        let (a, b) = (from.min(self.w) as usize * 4, to.min(self.w) as usize * 4);
+        for row in self.px.chunks_exact_mut(self.w as usize * 4) {
+            for p in row[a..b.max(a)].as_chunks_mut::<4>().0 {
+                p[..3].copy_from_slice(&c[..3]);
+            }
+        }
+    }
     fn blend(&mut self, x: i32, y: i32, color: u32, a: f32) {
         if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
             return;

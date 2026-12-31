@@ -19,3 +19,10 @@ codegen-units = 1
 panic = "abort"
 strip = true
 overflow-checks = true
+
+# ブラウザでの試用版。変換を速く終わらせる
+[profile.demo]
+inherits = "release"
+lto = false
+codegen-units = 16
+strip = "debuginfo"

@@ -3,9 +3,8 @@ pub mod schedule;
 
 use schedule::Schedule;
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
-use std::time::Duration;
+#[cfg(unix)]
+use std::{io::{BufRead, BufReader, Read, Write}, os::unix::net::UnixStream, time::Duration};
 
 pub const SOCKET: &str = "/run/koeda/koedad.sock";
 /// 1回の要求・応答の上限。これを超えたら切断する。
@@ -144,7 +143,7 @@ pub enum Request {
     UpdateApply,
     /// 全データの消去
     FactoryReset { pin: String },
-    /// 次の業務開始に起きるよう予約してスリープする
+    /// 次の開始時刻に起きるよう予約してスリープする
     Suspend,
     PowerOff,
     Reboot,
@@ -221,6 +220,7 @@ pub struct Response {
 }
 
 /// koedadを1回呼ぶ。エラーは機械向けの短い識別子で返る。
+#[cfg(unix)]
 pub fn call<T: serde::de::DeserializeOwned>(req: &Request, timeout: Duration) -> Result<T, String> {
     let io = |_| "daemon_unreachable".to_string();
     let mut s = UnixStream::connect(SOCKET).map_err(io)?;
@@ -233,7 +233,12 @@ pub fn call<T: serde::de::DeserializeOwned>(req: &Request, timeout: Duration) ->
     sent.map_err(io)?;
     let mut buf = String::new();
     BufReader::new(s.take(4 * 1024 * 1024)).read_line(&mut buf).map_err(io)?;
-    let r: Response = serde_json::from_str(&buf).map_err(|_| "bad_response".to_string())?;
+    parse(&buf)
+}
+
+/// 応答を結果に直す。
+pub fn parse<T: serde::de::DeserializeOwned>(line: &str) -> Result<T, String> {
+    let r: Response = serde_json::from_str(line).map_err(|_| "bad_response".to_string())?;
     if !r.ok {
         return Err(r.error.unwrap_or_else(|| "unknown".into()));
     }

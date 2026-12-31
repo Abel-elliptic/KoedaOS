@@ -45,5 +45,13 @@
       "name": "USBメモリの中身",
       "url": "file:///media/"
     }
-  ]
+  ],
+  "RemoteDebuggingAllowed": false,
+  "EnableMediaRouter": false,
+  "GenAiDefaultSettings": 2,
+  "GenAILocalFoundationalModelSettings": 1,
+  "SpellcheckEnabled": false,
+  "ShoppingListEnabled": false,
+  "UserFeedbackAllowed": false,
+  "BrowserLabsEnabled": false
 }

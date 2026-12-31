@@ -1,5 +1,5 @@
 import "koeda-light.otf";
-import { ComboBox, CheckBox, ScrollView, ProgressIndicator, VerticalBox, HorizontalBox, Switch } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 
 export global Tr {
     in-out property <bool> ja: true;
@@ -8,7 +8,7 @@ export global Tr {
 
 export global Look {
     out property <color> ink: #ffffff;
-    out property <color> sub: #b4b4b4;
+    out property <color> sub: #cacaca;
     out property <color> leaf: #ffffff;
     out property <color> paper: #141414;
     out property <color> line: #ffffff38;
@@ -79,12 +79,139 @@ component Slider inherits Rectangle {
     Rectangle { x: (parent.width - self.width) * root.ratio; width: fs.has-focus ? 14px : 10px; height: self.width; border-radius: self.width / 2; background: white; }
 }
 
-/// 曜日などの入り切り。選ぶと白く塗る。
+/// 入り切り。
+component Switch inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+    function flip() { root.checked = !root.checked; root.toggled(); }
+    accessible-role: switch;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => { root.flip(); }
+    height: 36px; opacity: enabled ? 1 : 0.4;
+    fs := FocusScope { enabled: root.enabled; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.flip(); return accept; } return reject; } }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.flip(); } }
+    Rectangle {
+        x: 0; width: 40px; height: 22px; border-radius: 11px;
+        background: root.checked ? white : transparent;
+        border-width: 1px; border-color: root.checked || fs.has-focus || ta.has-hover ? white : #ffffff70;
+        Rectangle { x: root.checked ? 21px : 4px; width: 15px; height: 15px; border-radius: 7.5px; background: root.checked ? #111111 : #ffffffb0; }
+    }
+    if fs.has-focus: Rectangle { x: 54px; y: parent.height - 3px; width: t.preferred-width; height: 1px; background: white; }
+    t := Text { x: 54px; width: parent.width - 54px; height: 100%; text: root.text; color: Look.ink; font-size: 15px; vertical-alignment: center; overflow: elide; }
+}
+
+/// 確認の印。
+component CheckBox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    function flip() { root.checked = !root.checked; }
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => { root.flip(); }
+    opacity: enabled ? 1 : 0.4;
+    min-height: 34px; preferred-height: max(34px, t.preferred-height);
+    fs := FocusScope { enabled: root.enabled; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.flip(); return accept; } return reject; } }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.flip(); } }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { alignment: center; Rectangle {
+            width: 20px; height: 20px; border-width: 1px; border-color: root.checked || fs.has-focus || ta.has-hover ? white : #ffffff70;
+            if root.checked: Rectangle { width: 10px; height: 10px; background: white; }
+        } }
+        t := Text { text: root.text; color: Look.ink; font-size: 15px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+}
+
+/// 進み具合。
+component ProgressIndicator inherits Rectangle {
+    in property <float> progress;
+    height: 2px; background: Look.line;
+    accessible-role: progress-indicator;
+    accessible-value: round(progress * 100);
+    Rectangle { x: 0; width: parent.width * clamp(root.progress, 0, 1); background: white; }
+}
+
+/// 1つ選ぶ欄。押すと一覧が開き、上下キーでも選べる。
+component ComboBox inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    callback selected();
+    function pick(i: int) { if (i >= 0 && i < root.model.length && i != root.current-index) { root.current-index = i; root.selected(); } }
+    accessible-role: combobox;
+    accessible-label: root.current-index >= 0 ? root.model[root.current-index] : "";
+    accessible-enabled: enabled;
+    accessible-action-default => { list.show(); }
+    height: 36px; min-width: 60px; horizontal-stretch: 1; opacity: enabled ? 1 : 0.4;
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) { root.pick(root.current-index + 1); return accept; }
+            if (e.text == Key.UpArrow) { root.pick(root.current-index - 1); return accept; }
+            if (e.text == Key.Return || e.text == " ") { list.show(); return accept; }
+            return reject;
+        }
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { fs.focus(); list.show(); } }
+    HorizontalLayout {
+        padding-left: 2px; padding-right: 2px; spacing: 6px;
+        Text { text: root.current-index >= 0 ? root.model[root.current-index] : ""; color: Look.ink; font-size: 15px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 10px; }
+        VerticalLayout { alignment: center; Path { width: 9px; height: 5px; viewbox-width: 9; viewbox-height: 5; stroke: ta.has-hover ? white : Look.sub; stroke-width: 1px; commands: "M 0.5 0.5 L 4.5 4.5 L 8.5 0.5"; } }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: fs.has-focus || ta.has-hover ? white : Look.line; }
+    list := PopupWindow {
+        x: 0; y: root.height; width: max(root.width, 90px); height: min(root.model.length, 7) * 34px + 2px;
+        Rectangle {
+            background: #1f1f1f; border-width: 1px; border-color: #4a4a4a;
+            lv := ListView {
+                x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+                init => { self.content-y = -clamp(root.current-index - 3, 0, max(0, root.model.length - 7)) * 34px; }
+                for m[i] in root.model: Rectangle {
+                    height: 34px;
+                    background: i == root.current-index ? white : it.has-hover ? #ffffff1c : transparent;
+                    it := TouchArea { mouse-cursor: pointer; clicked => { root.pick(i); } }
+                    Text { x: 10px; width: parent.width - 16px; height: 100%; text: m; color: i == root.current-index ? #111111 : Look.ink; font-size: 15px; vertical-alignment: center; overflow: elide; }
+                }
+            }
+        }
+    }
+}
+
+/// 曜日の見出し。すべての週で選ぶと白、一部の週だけなら下線。
+component Day inherits Rectangle {
+    in property <string> text;
+    in property <bool> all;
+    in property <bool> some;
+    callback clicked();
+    width: 44px; height: 34px;
+    background: all ? white : transparent;
+    border-width: 1px; border-color: fs.has-focus || ta.has-hover || some ? white : Look.line;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checked: all;
+    accessible-action-default => { root.clicked(); }
+    fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } return reject; } }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Text { text: root.text; color: root.all ? #111111 : Look.ink; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+export struct BreakRow { m1: int, d1: int, m2: int, d2: int }
+
+/// 小さな入り切り。選ぶと白く塗る。
 component Chip inherits Rectangle {
     in property <string> text;
     in-out property <bool> on;
     callback toggled();
-    width: 40px; height: 34px;
+    width: 44px; height: 26px;
     background: on ? white : transparent;
     border-width: 1px; border-color: fs.has-focus || ta.has-hover ? white : Look.line;
     accessible-role: checkbox;
@@ -94,7 +221,6 @@ component Chip inherits Rectangle {
     function flip() { root.on = !root.on; root.toggled(); }
     fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.flip(); return accept; } return reject; } }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
-    Text { text: root.text; color: root.on ? #111111 : Look.ink; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
 }
 
 /// 下線だけの入力欄。
@@ -160,7 +286,7 @@ component Menu inherits VerticalLayout {
             VerticalLayout {
                 alignment: center; spacing: 5px; horizontal-stretch: 1;
                 Text { text: it.title; font-size: 23px; color: on ? white : #ffffffb8; }
-                if it.note != "": Text { text: it.note; font-size: 13px; color: on ? #dcdcdc : #ffffffa0; }
+                if it.note != "": Text { text: it.note; font-size: 13px; color: on ? #dcdcdc : #ffffffc0; }
             }
             Text { text: "→"; visible: on; color: white; font-size: 23px; vertical-alignment: center; }
         }
@@ -219,6 +345,7 @@ export component Greeter inherits Window {
     title: "KoedaOS";
     background: #1b1b1b;
     in property <image> wallpaper;
+    in property <image> logo: @image-url("logo-white.png");
     preferred-width: 1280px; preferred-height: 720px;
     default-font-family: "Koeda Light";
 
@@ -250,7 +377,7 @@ export component Greeter inherits Window {
     VerticalLayout {
         padding: 28px;
         HorizontalLayout {
-            Image { source: @image-url("logo-white.png"); height: 56px; width: 530px * 56 / 160; }
+            Image { source: root.logo; height: 56px; width: 530px * 56 / 160; }
             Rectangle { horizontal-stretch: 1; }
             Note { text: root.version; color: white; }
         }
@@ -341,7 +468,7 @@ component Tab inherits Rectangle {
     fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } return reject; } }
     if active || fs.has-focus: Rectangle { x: 0px; width: active ? 1px : 0px; height: 20px; background: white; }
     ta := TouchArea { clicked => { root.clicked(); } }
-    Text { x: 16px; text: root.text; color: root.active || ta.has-hover || fs.has-focus ? white : #ffffff90; font-size: 16px; vertical-alignment: center; height: 100%; }
+    Text { x: 16px; text: root.text; color: root.active || ta.has-hover || fs.has-focus ? white : #ffffffc0; font-size: 16px; vertical-alignment: center; height: 100%; }
 }
 
 component Row inherits HorizontalLayout {
@@ -379,17 +506,16 @@ export component SettingsWindow inherits Window {
     in-out property <int> lock-index;
     in-out property <int> card-index;
     in-out property <bool> sched-on;
-    in-out property <[bool]> sched-days: [false, false, false, false, false, false, false];
-    in-out property <[bool]> sched-sats: [false, false, false, false, false];
+    /// 週(第1〜第5)×曜日。並びは第1月曜、第1火曜…
+    in-out property <[bool]> sched-cells;
+    in-out property <[bool]> sched-all: [false, false, false, false, false, false, false];
+    in-out property <[bool]> sched-some: [false, false, false, false, false, false, false];
+    in-out property <bool> sched-weeks;
     in-out property <int> sched-start;
     in-out property <int> sched-end;
     in property <[string]> times;
     in-out property <bool> sched-holidays;
-    in-out property <bool> sched-closed;
-    in-out property <int> closed-m1;
-    in-out property <int> closed-d1;
-    in-out property <int> closed-m2;
-    in-out property <int> closed-d2;
+    in-out property <[BreakRow]> breaks;
     in property <[string]> months;
     in property <[string]> month-days;
     in-out property <int> sched-after;
@@ -408,6 +534,9 @@ export component SettingsWindow inherits Window {
 
     callback open-page(string);
     callback save();
+    callback toggle-day(int);
+    callback add-break();
+    callback remove-break(int);
     callback wifi-rescan();
     callback wifi-connect(string, string);
     callback wifi-forget(string);
@@ -432,7 +561,7 @@ export component SettingsWindow inherits Window {
                     { id: "bluetooth", name: "Bluetooth" },
                     { id: "screen", name: Tr.t("画面と音", "Display & sound") },
                     { id: "region", name: Tr.t("言語と時刻", "Language & time") },
-                    { id: "hours", name: Tr.t("業務時間", "Office hours") },
+                    { id: "hours", name: Tr.t("起動時間", "Active hours") },
                     { id: "pin", name: Tr.t("PINとロック", "PIN & lock") },
                     { id: "about", name: Tr.t("更新と情報", "Updates & info") },
                     { id: "power", name: Tr.t("電源", "Power") },
@@ -484,21 +613,30 @@ export component SettingsWindow inherits Window {
             if page == "region": Row { label: Tr.t("時間帯", "Time zone"); ComboBox { model: root.timezones; current-index <=> root.tz-index; selected => { root.save(); } } }
             if page == "region": Note { text: Tr.t("日本語入力の切り替えは「半角/全角」か Ctrl+Space です。言語と時間帯は、ブラウザを開き直すとブラウザにも反映されます。", "Press Ctrl+Space to switch Japanese input. Reopen the browser to apply language and time zone."); }
 
-            if page == "hours": Title { text: Tr.t("業務時間", "Office hours"); }
+            if page == "hours": Title { text: Tr.t("起動時間", "Active hours"); }
             if page == "hours": Switch { text: Tr.t("決めた時間は、画面をつけたままにする", "Keep the screen on during set hours"); checked <=> root.sched-on; toggled => { root.save(); } }
             if page == "hours" && sched-on: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     alignment: start; spacing: 12px; padding-right: 14px;
-                    Row { label: Tr.t("毎週", "Weekly"); HorizontalLayout { alignment: start; spacing: 6px; for n[i] in [Tr.t("月", "Mo"), Tr.t("火", "Tu"), Tr.t("水", "We"), Tr.t("木", "Th"), Tr.t("金", "Fr"), Tr.t("土", "Sa"), Tr.t("日", "Su")]: Chip { text: n; on: root.sched-days[i]; toggled => { root.sched-days[i] = self.on; root.save(); } } } }
-                    Row { label: Tr.t("第何土曜", "Saturdays"); HorizontalLayout { alignment: start; spacing: 6px; for n[i] in [Tr.t("第1", "1st"), Tr.t("第2", "2nd"), Tr.t("第3", "3rd"), Tr.t("第4", "4th"), Tr.t("第5", "5th")]: Chip { text: n; on: root.sched-sats[i]; toggled => { root.sched-sats[i] = self.on; root.save(); } } } }
+                    Row { label: Tr.t("曜日", "Days"); HorizontalLayout { alignment: start; spacing: 6px; for n[i] in [Tr.t("月", "Mo"), Tr.t("火", "Tu"), Tr.t("水", "We"), Tr.t("木", "Th"), Tr.t("金", "Fr"), Tr.t("土", "Sa"), Tr.t("日", "Su")]: Day { text: n; all: root.sched-all[i]; some: root.sched-some[i]; clicked => { root.toggle-day(i); } } } }
+                    Row { label: ""; HorizontalLayout { alignment: start; Button { text: root.sched-weeks ? Tr.t("週ごとの指定を閉じる", "Hide weeks") : Tr.t("第何週かまで決める", "Choose weeks of the month"); clicked => { root.sched-weeks = !root.sched-weeks; } } } }
+                    if root.sched-weeks: VerticalLayout {
+                        spacing: 6px;
+                        for w[k] in [Tr.t("第1", "1st"), Tr.t("第2", "2nd"), Tr.t("第3", "3rd"), Tr.t("第4", "4th"), Tr.t("第5", "5th")]: HorizontalLayout {
+                            alignment: start; spacing: 6px;
+                            Note { text: w; width: 136px; vertical-alignment: center; }
+                            for d in 7: Chip { text: w; on: root.sched-cells[k * 7 + d]; toggled => { root.sched-cells[k * 7 + d] = self.on; root.save(); } }
+                        }
+                    }
                     Row { label: Tr.t("時間", "Hours"); HorizontalLayout { spacing: 10px; ComboBox { model: root.times; current-index <=> root.sched-start; selected => { root.save(); } } Txt { text: "〜"; vertical-alignment: center; } ComboBox { model: root.times; current-index <=> root.sched-end; selected => { root.save(); } } } }
                     Switch { text: Tr.t("日本の祝日は休み", "Closed on Japanese holidays"); checked <=> root.sched-holidays; toggled => { root.save(); } }
-                    Switch { text: Tr.t("年末年始は休み", "Closed over the new year"); checked <=> root.sched-closed; toggled => { root.save(); } }
-                    if root.sched-closed: Row { label: Tr.t("休みの期間", "Closed"); HorizontalLayout { spacing: 6px;
-                        ComboBox { min-width: 76px; model: root.months; current-index <=> root.closed-m1; selected => { root.save(); } } ComboBox { min-width: 76px; model: root.month-days; current-index <=> root.closed-d1; selected => { root.save(); } }
+                    for b[i] in root.breaks: Row { label: Tr.t("休み ", "Closed ") + (i + 1); HorizontalLayout { spacing: 8px;
+                        ComboBox { model: root.months; current-index: b.m1; selected => { root.breaks[i].m1 = self.current-index; root.save(); } } ComboBox { model: root.month-days; current-index: b.d1; selected => { root.breaks[i].d1 = self.current-index; root.save(); } }
                         Txt { text: "〜"; vertical-alignment: center; }
-                        ComboBox { min-width: 76px; model: root.months; current-index <=> root.closed-m2; selected => { root.save(); } } ComboBox { min-width: 76px; model: root.month-days; current-index <=> root.closed-d2; selected => { root.save(); } } } }
+                        ComboBox { model: root.months; current-index: b.m2; selected => { root.breaks[i].m2 = self.current-index; root.save(); } } ComboBox { model: root.month-days; current-index: b.d2; selected => { root.breaks[i].d2 = self.current-index; root.save(); } }
+                        Button { text: Tr.t("削除", "Remove"); clicked => { root.remove-break(i); } } } }
+                    if root.breaks.length < 6: HorizontalLayout { alignment: start; Button { text: Tr.t("+ 毎年の休みを追加", "+ Add yearly days off"); clicked => { root.add-break(); } } }
                     Row { label: Tr.t("時間外は", "After hours"); ComboBox { model: [Tr.t("画面を消す", "Screen off"), Tr.t("スリープ", "Sleep"), Tr.t("電源を切る", "Turn off")]; current-index <=> root.sched-after; selected => { root.save(); } } }
                     if !root.wakes: Note { text: Tr.t("この機器は自分で起きられないため、時間外は画面を消すだけにします。", "This device cannot wake itself, so only the screen turns off."); }
                     Note { text: root.sched-after == 2 ? Tr.t("時間外に5分間操作がないと電源を切ります。朝は自動で電源が入りますが、PINの入力が必要です。", "Turns off after 5 idle minutes. It starts by itself in the morning, but asks for the PIN.") : Tr.t("時間外に5分間操作がないとロックします。開始時刻になると、PINなしで元の画面に戻ります。手動でロックした場合は戻りません。", "Locks after 5 idle minutes. At the start time it unlocks by itself, unless you locked it by hand."); }
