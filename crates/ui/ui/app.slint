@@ -648,6 +648,7 @@ export component SettingsWindow inherits Window {
             if page == "pin" && ephemeral: Txt { text: Tr.t("保存せずに試しているので、PINとロックは使えません。", "PIN and lock are not available while trying without saving."); }
             if page == "pin" && !ephemeral: Row { label: Tr.t("自動ロック", "Auto lock"); ComboBox { model: [Tr.t("5分", "5 min"), Tr.t("10分", "10 min"), Tr.t("30分", "30 min"), Tr.t("しない", "Never")]; current-index <=> root.lock-index; selected => { root.save(); } } }
             if page == "pin" && !ephemeral: VerticalLayout {
+                alignment: start;
                 spacing: 8px;
                 Txt { text: Tr.t("PINの変更", "Change PIN"); }
                 o := LineEdit { input-type: password; placeholder-text: Tr.t("今のPIN", "Current PIN"); enabled: !busy; }
@@ -663,7 +664,7 @@ export component SettingsWindow inherits Window {
             if page == "about": HorizontalLayout { alignment: start; Button { text: Tr.t("更新を確認する", "Check for updates"); enabled: !busy && !ephemeral; clicked => { root.update(); } } }
             if page == "about" && usb: HorizontalLayout { alignment: start; Button { text: Tr.t("USBメモリを取り外す", "Eject USB drive"); enabled: !busy; clicked => { root.eject(); } } }
             if page == "about" && !ephemeral: VerticalLayout {
-                spacing: 8px;
+                spacing: 8px; alignment: start;
                 Txt { text: Tr.t("すべて消して初期状態に戻す", "Erase everything"); }
                 Note { text: Tr.t("ログイン、ダウンロードしたファイル、Wi-Fiの設定が消え、元に戻せません。", "Sign-ins, downloads and Wi-Fi settings are erased for good."); }
                 rp := LineEdit { input-type: password; placeholder-text: Tr.t("今のPIN", "Current PIN"); enabled: !busy; }
@@ -674,7 +675,7 @@ export component SettingsWindow inherits Window {
             if page == "power": Menu { items: ephemeral ? [{ id: "reboot", title: Tr.t("再起動", "Restart"), note: "" }, { id: "off", title: Tr.t("電源を切る", "Turn off"), note: "" }] : [{ id: "lock", title: Tr.t("画面をロック", "Lock"), note: "" }, { id: "reboot", title: Tr.t("再起動", "Restart"), note: "" }, { id: "off", title: Tr.t("電源を切る", "Turn off"), note: "" }]; chosen(id) => { if (id == "lock") { root.lock(); } else { root.power(id); } } }
 
             if message != "": Text { text: root.message; color: root.message-bad ? Look.bad : Look.leaf; font-size: 15px; wrap: word-wrap; }
-            if page != "wifi" && page != "bluetooth" && !(page == "hours" && sched-on): Rectangle { vertical-stretch: 1; }
+            if page != "wifi" && !(page == "bluetooth" && bluetooth) && !(page == "hours" && sched-on): Rectangle { vertical-stretch: 1; }
         }
     }
 }

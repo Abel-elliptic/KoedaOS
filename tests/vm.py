@@ -50,8 +50,8 @@ class VM:
         ppm = f'{self.w}/{name}.ppm'; self.cmd('screendump', filename=ppm)
         subprocess.check_call(['convert', ppm, f'{self.w}/{name}.png']); os.unlink(ppm); return f'{self.w}/{name}.png'
 
-    def key(self, *k):
-        self.cmd('send-key', keys=[{'type': 'qcode', 'data': x} for x in k]); time.sleep(.15)
+    def key(self, *k, hold=100):
+        self.cmd('send-key', keys=[{'type': 'qcode', 'data': x} for x in k], **{'hold-time': hold}); time.sleep(hold / 1000 + .05)
 
     def type(self, s):
         m = {' ': 'spc', '\n': 'ret', '-': 'minus', '.': 'dot', '/': 'slash', '\t': 'tab'}
