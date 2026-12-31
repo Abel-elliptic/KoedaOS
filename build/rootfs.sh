@@ -105,8 +105,10 @@ cd /
     find drivers/media -mindepth 1 -maxdepth 1 ! -name mc ! -name cec ! -name rc -exec rm -rf {} +
     find drivers/scsi -mindepth 1 -maxdepth 1 ! -name 'sd_mod*' ! -name 'sg.*' ! -name 'scsi_mod*' ! -name 'scsi_common*' ! -name 'virtio_scsi*' -exec rm -rf {} +
     find drivers/md -mindepth 1 -maxdepth 1 ! -name 'dm-mod*' ! -name 'dm-crypt*' -exec rm -rf {} +
+    # スティックPCに多いWi-Fi部品(RTL8723BS)のドライバーは、stagingの中にある
+    find drivers/staging -mindepth 1 -maxdepth 1 ! -name rtl8723bs -exec rm -rf {} +
     rm -rf arch/x86/kvm virt sound/{firewire,xen,synth,isa,drivers/opl3,drivers/vx} \
-      drivers/{parport,infiniband,isdn,firewire,staging,comedi,target,atm,mtd,message,xen,vfio,vhost,edac,accel,iio,hv,fpga,ntb,nvdimm,dax,uio,w1,pcmcia,gnss,most,counter,nfc,tee,visorbus,greybus,net/ethernet/sfc} \
+      drivers/{parport,infiniband,isdn,firewire,comedi,target,atm,mtd,message,xen,vfio,vhost,edac,accel,iio,hv,fpga,ntb,nvdimm,dax,uio,w1,pcmcia,gnss,most,counter,nfc,tee,visorbus,greybus,net/ethernet/sfc} \
       drivers/gpu/drm/{nouveau,amd,radeon,mgag200,ast,vmwgfx,xe} drivers/block/{drbd,aoe,rbd*,nbd*,null_blk,rnbd,xen*,ublk*,floppy*,mtip32xx,pktcdvd*} drivers/nvme/target drivers/nvme/host/{nvme-tcp*,nvme-rdma*,nvme-fc*,nvme-fabrics*} drivers/usb/{gadget,atm,misc/sisusbvga,usbip,image} drivers/char/{ipmi,pcmcia,xillybus} drivers/input/{joystick,gameport,touchscreen/usbtouch*} )
   rm -rf usr/lib/firmware/{nvidia,amdgpu,radeon,qcom,mrvl/prestera,netronome,liquidio,mellanox,cavium,cxgb*,qed,bnx2x*,ath11k/{IPQ*,QCN*,WCN6750,QCA6698AQ},ath12k/{IPQ*,QCN*},ath10k/{WCN3990,QCA4019,QCA9984,QCA9888,QCA99X0},intel/{ice,qat*,ipu*,vsc,avs},qat*,mediatek/{mt81*,mt798*,mt799*,mt7915*,mt7916*,sof*,mt8*},ti/{vpdma*,tas*},ath9k_htc/.keep,cypress,dpaa2,s5p*,v4l*,dvb*,vpu*,ueagle*,go7007,cis,isci,phanfw*,ql2*,ct2*,ctfw*,cbfw*}
   # 使う部品のないライブラリ(GTK 2、パッケージ管理、つづり検査)

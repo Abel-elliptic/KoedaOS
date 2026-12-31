@@ -25,7 +25,7 @@ KoedaOSは、**Debian 13(trixie、amd64)のバイナリパッケージから組�
 - **Secure Boot**: 64ビットUEFIではDebianの署名済みshimを使う。検証はカーネルとそのモジュールまでで、initramfsとsquashfsは起動時に検証しない(dm-verityは未使用)
 - **ライセンス**: 自作部分はGPL-3.0。Wi-Fiなどの非自由ファームウェアを含む
 
-以上の版は1.0.0のもの。全パッケージと版の一覧は、OS内の`/usr/share/koeda/packages.tsv`にある。
+以上の版は1.0.1のもの。全パッケージと版の一覧は、OS内の`/usr/share/koeda/packages.tsv`にある。
 
 ## 考え方
 

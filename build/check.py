@@ -16,7 +16,7 @@ gone = 0
 while lost := [m for m in have if any(d not in have and d not in builtin for d in deps[m])]:
     for m in lost: os.unlink(have.pop(m)); gone += 1
 # 起動と利用に欠かせない部品
-for m in 'squashfs overlay dm_crypt ext4 vfat exfat ntfs3 usb_storage uas sd_mod nvme mmc_block sdhci_acpi sdhci_pci ahci i915 usbhid hid_multitouch btusb iwlwifi iwlmvm rtw88_pci rtl8xxxu brcmfmac ath10k_pci mt76x2u r8169 e1000e r8152 snd_hda_intel snd_usb_audio snd_intel_sst_acpi nf_tables nft_ct virtio_gpu zram xhci_pci'.split():
+for m in 'squashfs overlay dm_crypt ext4 vfat exfat ntfs3 usb_storage uas sd_mod nvme mmc_block sdhci_acpi sdhci_pci ahci i915 usbhid hid_multitouch btusb iwlwifi iwlmvm rtw88_pci rtl8xxxu r8723bs hci_uart brcmfmac ath10k_pci mt76x2u r8169 e1000e r8152 snd_hda_intel snd_usb_audio snd_intel_sst_acpi nf_tables nft_ct virtio_gpu zram xhci_pci'.split():
     if m not in have and m not in builtin: bad.append(f'必須の {m} がない')
 libs = {f for t in ('usr/lib/x86_64-linux-gnu', 'usr/lib/systemd', 'usr/lib/chromium') for _, _, fs in os.walk(f'{root}/{t}') for f in fs if '.so' in f}
 def needs(p):

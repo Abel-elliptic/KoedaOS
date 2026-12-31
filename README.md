@@ -81,7 +81,7 @@ apt-get install mmdebstrap squashfs-tools gdisk mtools dosfstools grub-common gr
 cargo build --release
 build/base.sh             # Debianの部品を集める
 build/rootfs.sh release   # OS本体
-build/image.sh release    # out/release/koedaos-1.0.0.img と、配布用の .img.xz
+build/image.sh release    # out/release/koedaos-<版>.img と、配布用の .img.xz
 ```
 
 更新を配るには署名鍵が必要です。`build/release.sh keygen <リポジトリの外の保存先>`で作り、イメージを作り直してください。鍵がない版では、OSの更新機能は働きません。

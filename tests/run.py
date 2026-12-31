@@ -4,6 +4,7 @@
 import json, os, shutil, subprocess, sys, tempfile, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERSION = next(l.split('=')[1].strip() for l in open(f'{ROOT}/build/config') if l.startswith('VERSION='))
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
 from vm import VM
 PIN, W, bad = 'koeda2026', '', []
@@ -13,7 +14,7 @@ def ok(name, cond, note=''):
     if not cond: bad.append(name)
 
 def usb(name):
-    p = f'{W}/{name}.usb'; img = f'{ROOT}/out/dev/koedaos-1.0.0.img'
+    p = f'{W}/{name}.usb'; img = f'{ROOT}/out/dev/koedaos-{VERSION}.img'
     subprocess.check_call(['cp', '--sparse=always', img, p]); subprocess.check_call(['truncate', '-s', '8G', p]); return p
 
 def greeter(v):
@@ -126,6 +127,9 @@ def t_security():
         n, l = v.sh("cat /proc/net/tcp /proc/net/tcp6 | awk '$4==\"0A\"{print $2}'"); l = [a for a in l.split() if not a.split(':')[0].endswith(('7F', '01000000'))]
         ok('外向けの待ち受けなし', n == 0 and not l, ' '.join(l))
         ok('調べ方の確認(待ち受けを作ると見つかる)', ':0' in v.sh("(timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.53/53' ) ; awk '$4==\"0A\"' /proc/net/tcp")[1])
+        # 実物の部品はVMにないので、ドライバーの読み込みと、部品の番号・制御用ファイルの対応だけを確かめる
+        n, l = v.sh('modprobe r8723bs && modprobe hci_uart && grep -q ^r8723bs /proc/modules && ls /usr/lib/firmware/rtlwifi/rtl8723bs_nic.bin /usr/lib/firmware/rtl_bt/rtl8723bs_fw.bin && modprobe -R sdio:c07v024CdB723')
+        ok('スティックPC用Wi-Fi(RTL8723BS)のドライバー', n == 0 and l.strip().endswith('r8723bs'), l.strip().split('\n')[-1])
         su = v.sh('find / -xdev -perm /6000 -type f 2>/dev/null')[1].split(); ok('特権つき実行ファイル', len(su) <= 3, ' '.join(su))
         print(v.sh('export SYSTEMD_COLORS=0; for u in koedad koeda-browser koeda-session; do systemd-analyze security $u --no-pager | tail -1; done; systemd-analyze security --no-pager | grep -v inactive | head -30; nft list ruleset')[1])
         p = '$(systemctl show -p MainPID --value koeda-browser)'
