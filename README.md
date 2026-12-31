@@ -2,7 +2,13 @@
 
 # KoedaOS
 
-ブラウザを開くことだけに絞った、超軽量のOSです。RAM 1GBのスティックPCでGoogleスプレッドシートを見られることを目標にしています。
+**ブラウザだけの、小さなOS。**
+
+KoedaOSは、ブラウザを開くことだけに絞った軽量OSです。電源を入れてPINを入力すると、すぐブラウザが開きます。RAM 1GBのスティックPCで、GoogleスプレッドシートやGASの画面を見られることを目標にしています。
+
+アプリの追加や印刷などの機能を外し、空いたメモリをブラウザに回します。システムは読み取り専用で、保存する内容は暗号化します。毎日決まった時間だけ画面をつけておけるので、予定表や一覧の常時表示にも使えます。
+
+> 開発中の試験版です。仮想マシンでは動作を確かめましたが、実機ではまだ確認していません。
 
 **名前の意味**: 小枝。幹(大きなOS)から余分な枝葉を落とし、軽い一本だけを残す、という考えです。細長いスティックPCの形にも重ねています。
 
@@ -83,7 +89,7 @@ build/image.sh release    # out/release/koedaos-1.0.0.img と、配布用の .im
 
 ## 文書
 
-- [要件](docs/requirements.md)、[検査結果(速度・脆弱性)](docs/test-report.md)、[ブラウザのメモリ実測](docs/browser-memory-report.md)、[ロゴと壁紙](branding/README.md)
+- [構成(アーキテクチャ)](docs/architecture.md)、[要件](docs/requirements.md)、[検査結果(速度・脆弱性)](docs/test-report.md)、[ブラウザのメモリ実測](docs/browser-memory-report.md)、[ロゴと壁紙](branding/README.md)
 
 ## ライセンス
 
