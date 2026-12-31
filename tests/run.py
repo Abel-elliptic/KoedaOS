@@ -141,7 +141,7 @@ def lit(v, name):
 
 def t_hours(fw='bios'):
     """業務時間。時計を進めて、消灯・ロック・自動復帰・起きる予約を確かめる"""
-    n = 'hours-' + fw; v = VM(usb(n), W, name=n, fw=fw)
+    n = 'hours-' + fw; v = VM(usb(n), W, name=n, fw=fw, gpu='VGA')  # virtioの画面装置はスリープから復帰しない
     env = 'E=$(tr "\\0" "\\n" < /proc/$(pgrep -o koeda-panel)/environ | grep -E "^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR)=" | xargs); setpriv --reuid=koeda --regid=koeda --clear-groups env $E '
     clock = lambda t: v.sh(f'date -s "{t}"')
     screen = lambda: v.sh(env + 'wlopm')[1]
@@ -194,8 +194,9 @@ def t_measure():
         greeter(v); v.sh('sysctl -w kernel.print-fatal-signals=1'); print('最初の画面まで: 読み込み', rd(), 'MB /', mem()); print(v.sh('systemd-analyze')[1])
         v.trust_test_ca(); setup(v); time.sleep(45); print('ブラウザ起動後: 読み込み', rd(), 'MB /', mem())
         v.sh('''P=$(systemctl show -p MainPID --value koeda-browser); nsenter -t $P -m setpriv --reuid=web --regid=web --init-groups true'''); v.key('ctrl', 't'); time.sleep(3)
-        v.type('docs.google.com/spreadsheets/d/'); u = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'; v.type(u); v.type('/edit\n')
+        v.type('docs.google.com/spreadsheets/d/'); u = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'; [(v.type(c), time.sleep(.15)) for c in u]; v.type('/edit\n')  # 速いとShiftを取りこぼす
         for i in range(4): time.sleep(20); print(f'シートを開いて{(i + 1) * 20}秒:', mem()); v.shot(f'sheet{i}')
+        ok('本当にシートが開いた', v.sh("find /home/web -name 'History*' -exec grep -aqi 'Example Spreadsheet' {} \\; -print | grep -q .")[0] == 0)
         ok('メモリ不足の強制終了なし', oom() == '0')
         ok('ブラウザの異常終了なし', v.sh("journalctl -k --no-pager | grep -E 'segfault|fatal signal|traps:'")[0] != 0)
         print(v.sh("ps -eo rss,comm --sort=-rss | awk '{a[$2]+=$1}END{for(k in a)print int(a[k]/1024),k}' | sort -rn | head -12")[1])

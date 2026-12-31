@@ -3,13 +3,13 @@
 import json, os, re, socket, subprocess, sys, time
 
 class VM:
-    def __init__(self, img, work, mem=1024, fw='uefi64', disks=(), usb=True, name='vm', extra=()):
+    def __init__(self, img, work, mem=1024, fw='uefi64', disks=(), usb=True, name='vm', gpu='virtio-vga', extra=()):
         self.w = os.path.join(work, name); os.makedirs(self.w, exist_ok=True)
         self.ser, self.qmp = f'{self.w}/ser', f'{self.w}/qmp'
         for p in (self.ser, self.qmp):
             if os.path.exists(p): os.unlink(p)
         a = ['qemu-system-x86_64', '-accel', os.environ.get('KOEDA_ACCEL', 'tcg,thread=multi'), '-cpu', 'max', '-smp', '3', '-m', str(mem),
-             '-device', 'virtio-vga,xres=1280,yres=720', '-display', 'none', '-audiodev', 'none,id=a',
+             '-device', gpu + ',xres=1280,yres=720', '-display', 'none', '-audiodev', 'none,id=a',
              '-device', 'intel-hda', '-device', 'hda-output,audiodev=a',
              '-device', 'qemu-xhci,id=x', '-device', 'usb-tablet,bus=x.0', '-device', 'usb-kbd,bus=x.0',
              '-nic', 'user,model=virtio-net-pci', '-serial', f'unix:{self.ser},server,nowait',
@@ -83,7 +83,9 @@ class VM:
                     self.sh("PS1=; stty -echo; stty cols 300"); self.sh('true')
                     return round(time.time() - self.t0)
             except TimeoutError: pass
-        self.shot('noboot'); raise TimeoutError('boot')
+        # 後から調べられるよう、止まった瞬間のメモリを残す
+        self.shot('noboot'); self.cmd('stop'); self.q.settimeout(120)
+        self.cmd('pmemsave', val=0, size=1 << 30, filename=f'{self.w}/noboot.mem'); raise TimeoutError('boot')
 
     def wait(self, c, t=180):
         end = time.time() + t
@@ -96,7 +98,7 @@ class VM:
         if self.p.poll() is None:
             self.p.terminate(); self.p.wait(20)
 
-    def ctl(self, _t=120, **req):
+    def ctl(self, _t=300, **req):
         """koedadへ直接頼む(dev版のみ)"""
         r = self.sh("echo '" + json.dumps(req, ensure_ascii=False) + "' | koeda-ctl", _t)[1]
         return json.loads(r[r.index('{'):])
