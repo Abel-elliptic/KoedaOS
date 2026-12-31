@@ -42,25 +42,28 @@ def t_firmware(fw):
 
 def t_update():
     d = tempfile.mkdtemp(dir=W); key = f'{d}/key'; srv = f'{d}/srv'
-    subprocess.check_call(['openssl', 'genpkey', '-algorithm', 'ed25519', '-out', key], stderr=subprocess.DEVNULL)
+    # KOEDA_KEYに本物の秘密鍵を指定すると、OSに入っている公開鍵のまま試す
+    real = os.environ.get('KOEDA_KEY')
+    if real: key = real
+    else: subprocess.check_call(['openssl', 'genpkey', '-algorithm', 'ed25519', '-out', key], stderr=subprocess.DEVNULL)
     pub = subprocess.check_output(['openssl', 'pkey', '-in', key, '-pubout', '-outform', 'DER'])[-32:].hex()
-    subprocess.check_call([f'{ROOT}/build/release.sh', 'sign', key, srv, 'dev'], env={**os.environ, 'RELEASE_VERSION': '1.0.1'})
+    subprocess.check_call([f'{ROOT}/build/release.sh', 'sign', key, srv, 'dev'], env={**os.environ, 'RELEASE_VERSION': '9.0.1'})
     class H(SimpleHTTPRequestHandler):
         def __init__(s, *a): super().__init__(*a, directory=srv)
         def log_message(s, *a): pass
     h = ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=h.serve_forever, daemon=True).start()
-    img = usb('update'); inject = f"echo {pub} > /usr/share/koeda/update.pub; echo http://10.0.2.2:{h.server_port} > /usr/share/koeda/update.url"
+    img = usb('update'); inject = ('' if real else f'echo {pub} > /usr/share/koeda/update.pub; ') + f"echo http://10.0.2.2:{h.server_port} > /usr/share/koeda/update.url"
     slot = lambda v: v.sh('grep -o "koeda.slot=." /proc/cmdline')[1].strip()[-1]
     v = VM(img, W, name='update')
     try:
         greeter(v); setup(v); v.sh(inject); ok('最初はA側', slot(v) == 'a')
-        m = open(f'{srv}/update.json').read(); open(f'{srv}/update.json', 'w').write(m.replace('1.0.1', '1.0.9'))
+        m = open(f'{srv}/update.json').read(); open(f'{srv}/update.json', 'w').write(m.replace('9.0.1', '9.0.9'))
         r = v.ctl(cmd='update_check'); ok('改ざんした一覧を拒否', not r['ok'] and r['error'].startswith('bad_signature'), r.get('error'))
         open(f'{srv}/update.json', 'w').write(m)
         n = json.loads(m)['initrd']['name']; b = open(f'{srv}/{n}', 'rb').read(); open(f'{srv}/{n}', 'wb').write(b[:-1] + bytes([b[-1] ^ 1]))
         v.ctl(cmd='update_check'); r = v.ctl(200, cmd='update_apply')
         ok('改ざんした本体を拒否', not r['ok'] and r['error'].startswith('verify_failed'), r.get('error')); open(f'{srv}/{n}', 'wb').write(b)
-        r = v.ctl(cmd='update_check'); ok('更新を検出', r['ok'] and '1.0.1' in json.dumps(r))
+        r = v.ctl(cmd='update_check'); ok('更新を検出', r['ok'] and '9.0.1' in json.dumps(r))
         r = v.ctl(200, cmd='update_apply'); ok('更新を書き込み', r['ok'], r.get('error', '')); v.sh('sync')
     finally: v.stop()
     v = VM(img, W, name='update')

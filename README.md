@@ -84,7 +84,7 @@ build/rootfs.sh release   # OS本体
 build/image.sh release    # out/release/koedaos-<版>.img と、配布用の .img.xz
 ```
 
-更新を配るには署名鍵が必要です。`build/release.sh keygen <リポジトリの外の保存先>`で作り、イメージを作り直してください。鍵がない版では、OSの更新機能は働きません。
+更新は、`build/release.sh sign <秘密鍵> <出力先>`で署名したファイルを、リリースに添付して配ります。秘密鍵はリポジトリに入れません。自分で派生版を作るときは、`build/keys/update.pub`を消してから`build/release.sh keygen <リポジトリの外の保存先>`で自分の鍵を作り、`build/config`の配布元も変えてください。
 
 試験は、`release`を`dev`に変えて作ったイメージに対して`tests/run.py <作業フォルダ> <試験名>`で行います。**`dev`版は管理者用の入口が開いているので、配布しないでください。**
 
