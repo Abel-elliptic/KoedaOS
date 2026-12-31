@@ -1,4 +1,7 @@
-<p><img src="branding/logo.svg" alt="koeda" width="260"></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="branding/logo-white.svg">
+  <img src="branding/logo.svg" alt="koeda" width="260">
+</picture>
 
 # KoedaOS
 
