@@ -1,5 +1,32 @@
 # KoedaOSの構成
 
+## 技術者向けの概要
+
+KoedaOSは、**Debian 13(trixie、amd64)のバイナリパッケージから組み立てた、Chromium専用のイミュータブルなLinuxディストリビューション**である。独自カーネルのOSでも、ChromiumOSの派生でもない。Debianとは別のプロジェクトで、Debianの公認は受けていない。
+
+`mmdebstrap`(minbase、Recommendsなし)で必要なパッケージだけを集め、自作のRustプログラムと設定を重ねて不要なファイルを削り、1つのsquashfsにする。同梱するDebianのパッケージにはパッチを当てず、再ビルドもしていない。
+
+| 層 | 採用したもの | 由来 |
+| --- | --- | --- |
+| カーネル | Linux 6.12.123 | Debianの署名済みバイナリ。使わないモジュールは削除 |
+| 起動 | shim → GRUB 2.12 → initramfs-tools(ルートのマウント処理は自作) | Debian。32ビットUEFIとBIOS用のGRUBは、組み立て時に生成(署名なし) |
+| ユーザーランド | glibc 2.41、systemd 257 | Debian |
+| 画面 | Wayland。labwc 0.8.3(wlroots 0.18)、Mesa 25.0 | Debian |
+| ブラウザ | Chromium 156 | Debianのセキュリティ更新版 |
+| 日本語入力 | fcitx5 5.1、Mozc 2.29 | Debian |
+| 通信 | iwd、systemd-networkd、systemd-resolved、BlueZ、nftables | Debian |
+| シェル・管理 | koedad、koeda-ui(Slint)、koeda-panel | **自作(Rust)** |
+
+- **ルート**: 読み取り専用のsquashfsに、tmpfsを上書き層としたoverlayfsを重ねる。変更は再起動で消える
+- **永続データ**: LUKS2(argon2id)上のext4。AES命令のないCPUではAdiantumを使う
+- **更新**: A/B方式のイメージ差し替え。ed25519で署名を検証し、起動に失敗したら前の側へ戻る。**aptとdpkgは削除してあり、パッケージ単位の更新はできない**。Debianの修正を取り込むには、イメージを作り直して配る
+- **権限の分離**: Chromiumは専用のUIDとsystemdのサンドボックスで動き、Waylandのsecurity-contextで特権プロトコルを遮断する。管理者権限の処理はkoedadに集め、UNIXソケットの`SO_PEERCRED`で接続元を確かめる
+- **GPU**: 描画の支援が効くのはIntelだけ。AMDとNVIDIAのドライバーは入れていない
+- **Secure Boot**: 64ビットUEFIではDebianの署名済みshimを使う。検証はカーネルとそのモジュールまでで、initramfsとsquashfsは起動時に検証しない(dm-verityは未使用)
+- **ライセンス**: 自作部分はGPL-3.0。Wi-Fiなどの非自由ファームウェアを含む
+
+以上の版は1.0.0のもの。全パッケージと版の一覧は、OS内の`/usr/share/koeda/packages.tsv`にある。
+
 ## 考え方
 
 - **ブラウザ以外を持たない。** 印刷、カメラ、アプリの追加、パッケージ管理は入れない
