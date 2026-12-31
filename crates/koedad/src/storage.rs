@@ -286,7 +286,8 @@ pub fn with_esp<T>(write: bool, f: impl FnOnce(&str) -> Res<T>) -> Res<T> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dev = part(&boot_disk()?, 2);
     fs::create_dir_all(ESP).ctx("mount")?;
-    let opt = if write { "rw,umask=0077,nosuid,nodev,noexec,sync" } else { "ro,umask=0077,nosuid,nodev,noexec" };
+    // syncを付けると1ブロックごとに書き、24MBのカーネルに数分かかる。各ファイルのfsyncとumountで確定させる
+    let opt = if write { "rw,umask=0077,nosuid,nodev,noexec" } else { "ro,umask=0077,nosuid,nodev,noexec" };
     run("/usr/bin/mount", &["-t", "vfat", "-o", opt, &dev, ESP], None)?;
     let r = f(ESP);
     let u = run("/usr/bin/umount", &[ESP], None);

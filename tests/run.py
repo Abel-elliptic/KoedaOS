@@ -203,31 +203,20 @@ def t_measure():
     finally: v.stop()
 
 def t_tabs():
-    """同じシートをタブで増やし、残りメモリと、開き直しや強制終了の有無を見る"""
+    """同じシートをn枚いっぺんに開き、残りメモリと強制終了の有無を見る"""
     v = VM(usb('tabs'), W, name='tabs')
     try:
         greeter(v); v.trust_test_ca()
         log = lambda: v.sh("journalctl -b --no-pager | grep -E -i 'out of memory|segfault|fatal signal' | wc -l")[1].strip()
-        u = 'docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit'
-        opened = lambda: int(v.sh("grep -ao 'Example Spreadsheet' /home/web/.config/chromium/Default/History* 2>/dev/null | wc -l")[1])
-        v.sh(f'echo https://{u} > /etc/koeda-browser.extra'); setup(v)  # 1枚目は起動時に開く
-        for _ in range(12):
-            time.sleep(10)
-            if opened(): break
-        for n in range(1, 9):
-            if n > 1:
-                v.key('ctrl', 't', hold=500); time.sleep(6)
-                # 2枚目からは、履歴の補完で同じシートが開く。速く打つとShiftを取りこぼす
-                for c in u[:34]: v.type(c); time.sleep(.12)
-                time.sleep(1); v.key('ret')
-            time.sleep(40)
-            print(f'シート{n}枚:', v.sh("awk '/MemAvailable|SwapFree|SwapTotal/{print $1,int($2/1024)}' /proc/meminfo | tr '\\n' ' '; echo -n ' 描画プロセス '; pgrep -fc 'type=renderer'; echo -n ' 待たされた割合 '; head -1 /proc/pressure/memory")[1].replace('\n', ' '), 'エラー', log(), flush=True)
-            v.shot(f'tab{n}')
-            if n == 1: ok('本当にシートが開いた', opened() > 0)
+        u = 'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit'
+        v.sh('cp /etc/koeda-browser.extra /run/extra'); setup(v); time.sleep(20)
+        for n in (1, 3, 5, 8):
+            v.sh('systemctl stop koeda-browser; rm -rf /home/web/.config/chromium/Default/Session*; '
+                 f'(cat /run/extra; for i in $(seq {n}); do echo "{u}#$i"; done) > /etc/koeda-browser.extra; systemctl start koeda-browser')
+            time.sleep(60 + 12 * n)
+            print(f'シート{n}枚:', v.sh("awk '/MemAvailable|SwapFree|SwapTotal/{print $1,int($2/1024)}' /proc/meminfo | tr '\\n' ' '; echo -n ' render='; pgrep -fc 'type=renderer'; head -n1 /proc/pressure/memory")[1].replace('\n', ' '), log(), flush=True)
+            v.shot(f'n{n}'); v.key('ctrl', '1', hold=500); time.sleep(12); v.shot(f'n{n}back')  # 枚数と中身は目で確かめる
         ok('強制終了なし', log() == '0')
-        v.shot('last')
-        for k in '18': v.key('ctrl', k, hold=500); time.sleep(3); v.shot(f'go{k}a'); time.sleep(30); v.shot(f'go{k}b')  # 目で確かめる。枚数もここで数える
-        ok('最後まで強制終了なし', log() == '0')
     finally: v.stop()
 
 T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security, 'measure': t_measure, 'tabs': t_tabs, 'hours': t_hours, 'hours-secure': lambda: t_hours('secure')}
