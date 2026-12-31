@@ -65,3 +65,5 @@ with open(img, 'r+b') as f:
 P
 rm -f "$esp"
 sgdisk -v "$img" | tail -2; ls -ls "$img"
+# 配布用。更新用の空き領域はほぼゼロなので、圧縮すると約3分の1になる
+if [ "$variant" = release ]; then xz -T2 -6 -c "$img" > "$img.xz"; ls -l "$img.xz"; (cd "$(dirname "$img")" && sha256sum "$(basename "$img")" "$(basename "$img").xz" > SHA256SUMS); fi

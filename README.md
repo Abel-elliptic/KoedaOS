@@ -29,7 +29,7 @@ Wi-Fi、音、画面表示が動くかは機種によります。まず「保存
 
 ## 使い方
 
-1. イメージ(`koedaos-*.img`)を[balenaEtcher](https://etcher.balena.io/)や`dd`でUSBメモリに書き込む。USBメモリの中身は消える
+1. イメージ(`koedaos-*.img.xz`)を[Rufus](https://rufus.ie/)や[balenaEtcher](https://etcher.balena.io/)でUSBメモリに書き込む。圧縮のままで失敗するときは、展開した`.img`を使う。USBメモリの中身は消える
 2. 機器にUSBメモリを挿し、起動メニューからUSBを選ぶ
 3. 言語とキーボードを選び、「保存せずに試す」で動作を確かめる
 4. 問題がなければ「この機器に入れる」か「このUSBに保存して使う」を選ぶ。**「この機器に入れる」を選ぶと、内蔵のWindowsなどはすべて消える**
@@ -72,7 +72,7 @@ apt-get install mmdebstrap squashfs-tools gdisk mtools dosfstools grub-common gr
 cargo build --release
 build/base.sh             # Debianの部品を集める
 build/rootfs.sh release   # OS本体
-build/image.sh release    # out/release/koedaos-1.0.0.img
+build/image.sh release    # out/release/koedaos-1.0.0.img と、配布用の .img.xz
 ```
 
 更新を配るには署名鍵が必要です。`build/release.sh keygen <リポジトリの外の保存先>`で作り、イメージを作り直してください。鍵がない版では、OSの更新機能は働きません。
