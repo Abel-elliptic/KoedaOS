@@ -96,8 +96,8 @@ def t_daily():
         ok('不正な設定を拒否', not v.ctl(cmd='set_settings', settings={**s, 'timezone': '../../etc/shadow'})['ok'])
         v.sh('su -s /bin/sh web -c "echo keep > /home/web/keep.txt"'); time.sleep(3)
         v.key('meta_l', 'l'); ok('画面ロック', v.wait('pgrep swaylock', 20)); time.sleep(4); v.shot('lock')
-        v.type('badpin00\n'); time.sleep(6); ok('誤PINでは解除されない', v.sh('pgrep swaylock')[0] == 0)
-        v.type(PIN + '\n'); ok('正PINで解除', v.wait('! pgrep swaylock', 40)); v.shot('unlocked')
+        v.type('badpin00\n'); time.sleep(20); ok('誤PINでは解除されない', v.sh('pgrep swaylock')[0] == 0)
+        v.type(PIN + '\n'); ok('正PINで解除', v.wait('! pgrep swaylock', 40) and (time.sleep(4) or lit(v, 'unlocked')))
         ok('一般ユーザーからの管理操作を拒否', '"ok":true' not in v.sh('''echo '{"cmd":"status"}' | su -s /bin/sh web -c koeda-ctl''')[1].replace(' ', ''))
         r = v.ctl(cmd='change_pin', old=PIN, new='newpin-77'); ok('PINの変更', r['ok'], r.get('error', ''))
         v.ctl(cmd='reboot'); v.p.wait(90); ok('正常に終了', v.p.returncode == 0)
@@ -135,6 +135,55 @@ def t_security():
         print(v.sh('systemctl --failed --no-legend; ls -l /run/koeda /run/koeda-web; sysctl kernel.kptr_restrict kernel.dmesg_restrict kernel.unprivileged_bpf_disabled kernel.yama.ptrace_scope')[1])
     finally: v.stop()
 
+def lit(v, name):
+    """内部の応答ではなく、実際に映っている画面の明るさで判断する"""
+    return float(subprocess.check_output(['identify', '-format', '%[fx:mean]', v.shot(name)])) > .05
+
+def t_hours(fw='bios'):
+    """業務時間。時計を進めて、消灯・ロック・自動復帰・起きる予約を確かめる"""
+    n = 'hours-' + fw; v = VM(usb(n), W, name=n, fw=fw)
+    env = 'E=$(tr "\\0" "\\n" < /proc/$(pgrep -o koeda-panel)/environ | grep -E "^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR)=" | xargs); setpriv --reuid=koeda --regid=koeda --clear-groups env $E '
+    clock = lambda t: v.sh(f'date -s "{t}"')
+    screen = lambda: v.sh(env + 'wlopm')[1]
+    idle = lambda: v.sh("tr '\\0' ' ' < /proc/$(pgrep -o swayidle)/cmdline")[1]
+    locked = lambda: v.sh('pgrep swaylock')[0] == 0
+    alarm = lambda: int(v.sh('echo $(( $(cat /sys/class/rtc/rtc0/wakealarm) - $(cat /sys/class/rtc/rtc0/since_epoch) + $(date +%s) ))')[1])
+    epoch = lambda t: int(v.sh(f'date -d "{t}" +%s')[1])
+    try:
+        greeter(v); setup(v); time.sleep(8); v.sh('systemctl stop systemd-timesyncd')
+        st = v.ctl(cmd='status')['data']; s = st['settings']; ok('起きる予約に対応', st['wakes'])
+        s['schedule'].update(start=1020, end=480); ok('逆の時間を拒否', not v.ctl(cmd='set_settings', settings=s)['ok'])
+        s['schedule'].update(start=480, end=1020, enabled=True)
+        clock('2026-12-30 16:59:00'); ok('設定', v.ctl(cmd='set_settings', settings=s)['ok']); time.sleep(8)
+        ok('業務時間内は消灯もロックもしない', 'timeout' not in idle(), idle())
+        clock('2026-12-30 17:00:05'); time.sleep(8); ok('業務時間後は片付けを待つ', 'timeout 300 /usr/bin/koeda-panel close' in idle())
+        v.sh(env + 'koeda-panel close'); time.sleep(3); ok('ロックして消灯', locked() and 'off' in screen() and not lit(v, 'closed'))
+        time.sleep(60); a = alarm() - int(v.sh('date +%s')[1]); w = epoch('2027-01-04 08:00') - int(v.sh('date +%s')[1]); ok('起きる予約(先すぎる場合は23時間以内の中継ぎ)', abs(a - w) < 5 or 74000 < a <= 82800, f'{a}秒後/開始まで{w}秒')
+        for t in ('2026-12-31 09:00', '2027-01-02 09:00', '2027-01-03 09:00'): clock(t); time.sleep(7); ok(f'{t}は開かない', locked() and 'off' in screen())
+        clock('2027-01-04 07:59:55'); time.sleep(14); ok('1月4日8時に自動で表示', not locked() and lit(v, 'open'))
+        clock('2027-01-23 09:00'); time.sleep(7); ok('第4土曜は開く', 'timeout' not in idle())
+        clock('2027-01-16 09:00'); time.sleep(7); ok('第3土曜は開かない', 'timeout' in idle())
+        clock('2027-01-11 07:59:55'); time.sleep(12); ok('祝日(成人の日)は開かない', 'timeout' in idle())
+        v.sh(env + 'koeda-panel lock'); clock('2027-01-12 07:59:55'); time.sleep(14); ok('手動のロックは自動で開けない', locked() and lit(v, 'manual'))
+        v.sh('pkill -9 swaylock'); time.sleep(6); ok('ロック画面が落ちても掛け直す', locked() and lit(v, 'relock'))
+        v.type(PIN + '\n'); time.sleep(12); ok('PINでは開く', not locked() and lit(v, 'pin'))
+        s['schedule']['after'] = 'sleep'; v.sh('echo 60 > /etc/koeda-wake-step'); clock('2027-01-13 07:55:30'); v.ctl(cmd='set_settings', settings=s); time.sleep(8)
+        t0 = time.time(); v.s.sendall((env + 'koeda-panel close &\n').encode())
+        # QEMUはS3だけが時計で起きる。中継ぎの60秒ごとに起きては眠り直すのを、外から数える
+        run, sleeps = True, 0
+        while time.time() - t0 < 420:
+            now = v.cmd('query-status')['status'] == 'running'
+            if run and not now: sleeps += 1; last = time.time()
+            if now and not run: last = time.time()
+            run = now
+            if sleeps and run and time.time() - last > 45: break
+            time.sleep(1)
+        ok('スリープし、途中で起きても開始まで眠り直す', sleeps >= 3, f'{sleeps}回')
+        ok('予約した時刻に起きる', v.sh('test $(date +%H%M) -ge 0757 -a $(date +%H%M) -le 0803')[0] == 0, v.sh('date')[1])
+        ok('起きたら自動で表示', v.wait('test $(date +%H) -ge 8', 150) and (time.sleep(10) or not locked()) and lit(v, 'woke'))
+        v.key('meta_l', 'i'); time.sleep(6); v.shot('settings')
+    finally: v.stop()
+
 def t_measure():
     """仮想CPUの速さに左右されない値(読み込み量とメモリ)を測る"""
     v = VM(usb('measure'), W, name='measure')
@@ -142,16 +191,17 @@ def t_measure():
     mem = lambda: v.sh("awk '/MemAvailable|SwapTotal|SwapFree/{print $1,int($2/1024)}' /proc/meminfo | tr '\\n' ' '")[1]
     oom = lambda: v.sh("journalctl -k --no-pager | grep -c -i 'out of memory'")[1].strip()
     try:
-        greeter(v); print('最初の画面まで: 読み込み', rd(), 'MB /', mem()); print(v.sh('systemd-analyze')[1])
+        greeter(v); v.sh('sysctl -w kernel.print-fatal-signals=1'); print('最初の画面まで: 読み込み', rd(), 'MB /', mem()); print(v.sh('systemd-analyze')[1])
         v.trust_test_ca(); setup(v); time.sleep(45); print('ブラウザ起動後: 読み込み', rd(), 'MB /', mem())
         v.sh('''P=$(systemctl show -p MainPID --value koeda-browser); nsenter -t $P -m setpriv --reuid=web --regid=web --init-groups true'''); v.key('ctrl', 't'); time.sleep(3)
         v.type('docs.google.com/spreadsheets/d/'); u = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'; v.type(u); v.type('/edit\n')
         for i in range(4): time.sleep(20); print(f'シートを開いて{(i + 1) * 20}秒:', mem()); v.shot(f'sheet{i}')
         ok('メモリ不足の強制終了なし', oom() == '0')
+        ok('ブラウザの異常終了なし', v.sh("journalctl -k --no-pager | grep -E 'segfault|fatal signal|traps:'")[0] != 0)
         print(v.sh("ps -eo rss,comm --sort=-rss | awk '{a[$2]+=$1}END{for(k in a)print int(a[k]/1024),k}' | sort -rn | head -12")[1])
     finally: v.stop()
 
-T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security, 'measure': t_measure}
+T = {**{f: t_firmware(f) for f in ('bios', 'uefi64', 'uefi32', 'secure')}, 'update': t_update, 'daily': t_daily, 'security': t_security, 'measure': t_measure, 'hours': t_hours, 'hours-secure': lambda: t_hours('secure')}
 if len(sys.argv) < 3: raise SystemExit(__doc__ + '\n試験名: ' + ' '.join(T))
 W = os.path.abspath(sys.argv[1]); os.makedirs(W, exist_ok=True)
 for n in sys.argv[2:]: print('##', n, flush=True); T[n]()

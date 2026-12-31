@@ -79,6 +79,24 @@ component Slider inherits Rectangle {
     Rectangle { x: (parent.width - self.width) * root.ratio; width: fs.has-focus ? 14px : 10px; height: self.width; border-radius: self.width / 2; background: white; }
 }
 
+/// 曜日などの入り切り。選ぶと白く塗る。
+component Chip inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> on;
+    callback toggled();
+    width: 40px; height: 34px;
+    background: on ? white : transparent;
+    border-width: 1px; border-color: fs.has-focus || ta.has-hover ? white : Look.line;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checked: on;
+    accessible-action-default => { root.flip(); }
+    function flip() { root.on = !root.on; root.toggled(); }
+    fs := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.flip(); return accept; } return reject; } }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+    Text { text: root.text; color: root.on ? #111111 : Look.ink; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
 /// 下線だけの入力欄。
 component LineEdit inherits Rectangle {
     in-out property <string> text <=> ti.text;
@@ -360,6 +378,23 @@ export component SettingsWindow inherits Window {
     in-out property <int> scale-index;
     in-out property <int> lock-index;
     in-out property <int> card-index;
+    in-out property <bool> sched-on;
+    in-out property <[bool]> sched-days: [false, false, false, false, false, false, false];
+    in-out property <[bool]> sched-sats: [false, false, false, false, false];
+    in-out property <int> sched-start;
+    in-out property <int> sched-end;
+    in property <[string]> times;
+    in-out property <bool> sched-holidays;
+    in-out property <bool> sched-closed;
+    in-out property <int> closed-m1;
+    in-out property <int> closed-d1;
+    in-out property <int> closed-m2;
+    in-out property <int> closed-d2;
+    in property <[string]> months;
+    in property <[string]> month-days;
+    in-out property <int> sched-after;
+    in property <string> sched-next;
+    in property <bool> wakes: true;
     in property <[string]> cards;
     in-out property <float> volume;
     in-out property <float> brightness: -1;
@@ -397,6 +432,7 @@ export component SettingsWindow inherits Window {
                     { id: "bluetooth", name: "Bluetooth" },
                     { id: "screen", name: Tr.t("画面と音", "Display & sound") },
                     { id: "region", name: Tr.t("言語と時刻", "Language & time") },
+                    { id: "hours", name: Tr.t("業務時間", "Office hours") },
                     { id: "pin", name: Tr.t("PINとロック", "PIN & lock") },
                     { id: "about", name: Tr.t("更新と情報", "Updates & info") },
                     { id: "power", name: Tr.t("電源", "Power") },
@@ -448,6 +484,28 @@ export component SettingsWindow inherits Window {
             if page == "region": Row { label: Tr.t("時間帯", "Time zone"); ComboBox { model: root.timezones; current-index <=> root.tz-index; selected => { root.save(); } } }
             if page == "region": Note { text: Tr.t("日本語入力の切り替えは「半角/全角」か Ctrl+Space です。言語と時間帯は、ブラウザを開き直すとブラウザにも反映されます。", "Press Ctrl+Space to switch Japanese input. Reopen the browser to apply language and time zone."); }
 
+            if page == "hours": Title { text: Tr.t("業務時間", "Office hours"); }
+            if page == "hours": Switch { text: Tr.t("決めた時間は、画面をつけたままにする", "Keep the screen on during set hours"); checked <=> root.sched-on; toggled => { root.save(); } }
+            if page == "hours" && sched-on: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start; spacing: 12px; padding-right: 14px;
+                    Row { label: Tr.t("毎週", "Weekly"); HorizontalLayout { alignment: start; spacing: 6px; for n[i] in [Tr.t("月", "Mo"), Tr.t("火", "Tu"), Tr.t("水", "We"), Tr.t("木", "Th"), Tr.t("金", "Fr"), Tr.t("土", "Sa"), Tr.t("日", "Su")]: Chip { text: n; on: root.sched-days[i]; toggled => { root.sched-days[i] = self.on; root.save(); } } } }
+                    Row { label: Tr.t("第何土曜", "Saturdays"); HorizontalLayout { alignment: start; spacing: 6px; for n[i] in [Tr.t("第1", "1st"), Tr.t("第2", "2nd"), Tr.t("第3", "3rd"), Tr.t("第4", "4th"), Tr.t("第5", "5th")]: Chip { text: n; on: root.sched-sats[i]; toggled => { root.sched-sats[i] = self.on; root.save(); } } } }
+                    Row { label: Tr.t("時間", "Hours"); HorizontalLayout { spacing: 10px; ComboBox { model: root.times; current-index <=> root.sched-start; selected => { root.save(); } } Txt { text: "〜"; vertical-alignment: center; } ComboBox { model: root.times; current-index <=> root.sched-end; selected => { root.save(); } } } }
+                    Switch { text: Tr.t("日本の祝日は休み", "Closed on Japanese holidays"); checked <=> root.sched-holidays; toggled => { root.save(); } }
+                    Switch { text: Tr.t("年末年始は休み", "Closed over the new year"); checked <=> root.sched-closed; toggled => { root.save(); } }
+                    if root.sched-closed: Row { label: Tr.t("休みの期間", "Closed"); HorizontalLayout { spacing: 6px;
+                        ComboBox { min-width: 76px; model: root.months; current-index <=> root.closed-m1; selected => { root.save(); } } ComboBox { min-width: 76px; model: root.month-days; current-index <=> root.closed-d1; selected => { root.save(); } }
+                        Txt { text: "〜"; vertical-alignment: center; }
+                        ComboBox { min-width: 76px; model: root.months; current-index <=> root.closed-m2; selected => { root.save(); } } ComboBox { min-width: 76px; model: root.month-days; current-index <=> root.closed-d2; selected => { root.save(); } } } }
+                    Row { label: Tr.t("時間外は", "After hours"); ComboBox { model: [Tr.t("画面を消す", "Screen off"), Tr.t("スリープ", "Sleep"), Tr.t("電源を切る", "Turn off")]; current-index <=> root.sched-after; selected => { root.save(); } } }
+                    if !root.wakes: Note { text: Tr.t("この機器は自分で起きられないため、時間外は画面を消すだけにします。", "This device cannot wake itself, so only the screen turns off."); }
+                    Note { text: root.sched-after == 2 ? Tr.t("時間外に5分間操作がないと電源を切ります。朝は自動で電源が入りますが、PINの入力が必要です。", "Turns off after 5 idle minutes. It starts by itself in the morning, but asks for the PIN.") : Tr.t("時間外に5分間操作がないとロックします。開始時刻になると、PINなしで元の画面に戻ります。手動でロックした場合は戻りません。", "Locks after 5 idle minutes. At the start time it unlocks by itself, unless you locked it by hand."); }
+                    Txt { text: root.sched-next; }
+                }
+            }
+
             if page == "pin": Title { text: Tr.t("PINとロック", "PIN & lock"); }
             if page == "pin" && ephemeral: Txt { text: Tr.t("保存せずに試しているので、PINとロックは使えません。", "PIN and lock are not available while trying without saving."); }
             if page == "pin" && !ephemeral: Row { label: Tr.t("自動ロック", "Auto lock"); ComboBox { model: [Tr.t("5分", "5 min"), Tr.t("10分", "10 min"), Tr.t("30分", "30 min"), Tr.t("しない", "Never")]; current-index <=> root.lock-index; selected => { root.save(); } } }
@@ -478,7 +536,7 @@ export component SettingsWindow inherits Window {
             if page == "power": Menu { items: ephemeral ? [{ id: "reboot", title: Tr.t("再起動", "Restart"), note: "" }, { id: "off", title: Tr.t("電源を切る", "Turn off"), note: "" }] : [{ id: "lock", title: Tr.t("画面をロック", "Lock"), note: "" }, { id: "reboot", title: Tr.t("再起動", "Restart"), note: "" }, { id: "off", title: Tr.t("電源を切る", "Turn off"), note: "" }]; chosen(id) => { if (id == "lock") { root.lock(); } else { root.power(id); } } }
 
             if message != "": Text { text: root.message; color: root.message-bad ? Look.bad : Look.leaf; font-size: 15px; wrap: word-wrap; }
-            if page != "wifi" && page != "bluetooth": Rectangle { vertical-stretch: 1; }
+            if page != "wifi" && page != "bluetooth" && !(page == "hours" && sched-on): Rectangle { vertical-stretch: 1; }
         }
     }
 }

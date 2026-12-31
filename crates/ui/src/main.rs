@@ -1,8 +1,9 @@
 //! 起動時の画面(初回設定・PIN)と設定画面。特権は持たず、操作はすべてkoedadに頼む。
 slint::include_modules!();
 
+use koeda_common::schedule::{self, AfterHours, Schedule};
 use koeda_common::*;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -21,6 +22,7 @@ fn explain(code: &str, ja: bool) -> String {
         "wrong_pin" => ("PINが違います。", "Wrong PIN."),
         "weak_pin" => ("6文字以上にし、同じ文字の繰り返しや連番は避けてください。", "Use at least 6 characters and avoid repeats or simple sequences."),
         "pin_mismatch" => ("2回のPINが一致しません。", "The two PINs do not match."),
+        "bad_schedule" => ("終わりは始まりより後にし、曜日を1つ以上選び、実在する日付にしてください。", "End after the start, pick at least one day, and use real dates."),
         "busy" => ("ほかの処理中です。少し待ってからもう一度お試しください。", "Another task is running. Try again shortly."),
         "bad_passphrase" => ("Wi-Fiのパスワードは8〜63文字の半角文字です。", "Wi-Fi passwords are 8 to 63 ASCII characters."),
         "connect_failed" => ("接続できませんでした。パスワードと電波を確認してください。", "Could not connect. Check the password and signal."),
@@ -308,6 +310,74 @@ fn scan(w: Weak<Greeter>) {
 
 const LOCKS: [u16; 4] = [5, 10, 30, 0];
 
+/// 時刻の選択肢の間隔(分)
+const STEP: u16 = 15;
+const AFTER: [AfterHours; 3] = [AfterHours::Screen, AfterHours::Sleep, AfterHours::Off];
+
+fn bits(v: u8, n: usize) -> ModelRc<bool> {
+    ModelRc::new(VecModel::from((0..n).map(|i| v >> i & 1 == 1).collect::<Vec<_>>()))
+}
+
+fn to_bits(m: ModelRc<bool>) -> u8 {
+    m.iter().enumerate().fold(0, |a, (i, b)| a | (b as u8) << i)
+}
+
+fn show_schedule(ui: &SettingsWindow, s: &Schedule) {
+    let name = |unit: &'static str, n: u16| strings((1..=n).map(|i| format!("{i}{unit}")).collect::<Vec<_>>());
+    let (m, d) = if ja(ui) { ("月", "日") } else { ("", "") };
+    ui.set_months(name(m, 12));
+    ui.set_month_days(name(d, 31));
+    ui.set_times(strings((0..=1440 / STEP).map(|i| format!("{}:{:02}", i * STEP / 60, i * STEP % 60)).collect::<Vec<_>>()));
+    ui.set_sched_on(s.enabled);
+    ui.set_sched_days(bits(s.days, 7));
+    ui.set_sched_sats(bits(s.saturdays, 5));
+    ui.set_sched_start((s.start / STEP) as i32);
+    ui.set_sched_end((s.end / STEP) as i32);
+    ui.set_sched_holidays(s.skip_holidays);
+    ui.set_sched_closed(s.skip_closed);
+    ui.set_closed_m1(s.closed_from as i32 / 100 - 1);
+    ui.set_closed_d1(s.closed_from as i32 % 100 - 1);
+    ui.set_closed_m2(s.closed_to as i32 / 100 - 1);
+    ui.set_closed_d2(s.closed_to as i32 % 100 - 1);
+    ui.set_sched_after(AFTER.iter().position(|a| *a == s.after).unwrap_or(0) as i32);
+    show_next(ui, s);
+}
+
+fn read_schedule(ui: &SettingsWindow) -> Schedule {
+    let md = |m: i32, d: i32| ((m.max(0) + 1) * 100 + d.max(0) + 1) as u16;
+    Schedule {
+        enabled: ui.get_sched_on(),
+        days: to_bits(ui.get_sched_days()),
+        saturdays: to_bits(ui.get_sched_sats()),
+        start: ui.get_sched_start().max(0) as u16 * STEP,
+        end: ui.get_sched_end().max(0) as u16 * STEP,
+        skip_holidays: ui.get_sched_holidays(),
+        skip_closed: ui.get_sched_closed(),
+        closed_from: md(ui.get_closed_m1(), ui.get_closed_d1()),
+        closed_to: md(ui.get_closed_m2(), ui.get_closed_d2()),
+        after: AFTER[(ui.get_sched_after().max(0) as usize).min(AFTER.len() - 1)],
+    }
+}
+
+/// 設定が思いどおりか確かめられるよう、次に始まる日時を示す。
+fn show_next(ui: &SettingsWindow, s: &Schedule) {
+    let j = ja(ui);
+    let text = match schedule::now().and_then(|n| s.next_start(&n)) {
+        Some((t, _)) => {
+            let w = t.weekday() as usize;
+            let (h, m) = (s.start / 60, s.start % 60);
+            if j {
+                format!("次の開始: {}年{}月{}日({}) {h}:{m:02}", t.y, t.m, t.d, ["月", "火", "水", "木", "金", "土", "日"][w])
+            } else {
+                format!("Next start: {} {}-{:02}-{:02} {h}:{m:02}", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][w], t.y, t.m, t.d)
+            }
+        }
+        None if j => "1年以内に始まる日がありません。".into(),
+        None => "No start within a year.".into(),
+    };
+    ui.set_sched_next(text.into());
+}
+
 fn say(ui: &SettingsWindow, r: Result<&str, String>) {
     let j = ja(ui);
     ui.set_message_bad(r.is_err());
@@ -338,6 +408,7 @@ fn settings_window(page: &str) -> Result<(), slint::PlatformError> {
     ui.set_keymap_index(pos(KEYMAPS.iter().position(|k| *k == s.keymap)));
     ui.set_scale_index(pos(SCALES.iter().position(|x| *x == s.scale)));
     ui.set_lock_index(pos(LOCKS.iter().position(|x| *x == s.autolock_min)));
+    show_schedule(&ui, &s.schedule);
     ui.set_volume(s.volume as f32);
     ui.set_bluetooth(s.bluetooth);
     match &st {
@@ -366,9 +437,14 @@ fn settings_window(page: &str) -> Result<(), slint::PlatformError> {
         if let Some(c) = cards.get(at(ui.get_card_index())) {
             n.audio_card = c.id.clone();
         }
+        n.schedule = read_schedule(&ui);
         if n == *current.borrow() {
             return;
         }
+        if n.schedule.validate().is_err() {
+            return say(&ui, Err("bad_schedule".into()));
+        }
+        show_next(&ui, &n.schedule);
         *current.borrow_mut() = n.clone();
         ui.global::<Tr>().set_ja(n.lang == "ja");
         background(w.clone(), move || unit(Request::SetSettings { settings: n }, LONG), |ui, r| {
@@ -450,6 +526,7 @@ fn show_status(ui: &SettingsWindow, st: &Status) {
     ui.set_removable(st.removable);
     ui.set_wired(st.wired);
     ui.set_usb(st.usb);
+    ui.set_wakes(st.wakes);
     ui.set_version(st.version.clone().into());
     ui.set_memory(format!("{} / {} MB", st.mem_total_mb.saturating_sub(st.mem_available_mb), st.mem_total_mb).into());
     ui.set_disk(st.disk_free_mb.map(|m| format!("{:.1} GB", m as f64 / 1024.0)).unwrap_or_default().into());

@@ -138,6 +138,11 @@ pub fn online() -> (bool, bool) {
     }
 }
 
+/// 起動してからの秒数
+pub fn uptime() -> u64 {
+    read("/proc/uptime").and_then(|v| v.split('.').next()?.parse().ok()).unwrap_or(0)
+}
+
 pub fn memory() -> (u64, u64) {
     let m = read("/proc/meminfo").unwrap_or_default();
     let get = |k: &str| {

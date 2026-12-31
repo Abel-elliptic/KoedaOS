@@ -4,7 +4,9 @@ mod storage;
 mod system;
 mod update;
 mod util;
+mod wake;
 
+use koeda_common::schedule::{self, AfterHours, Schedule};
 use koeda_common::*;
 use serde::Serialize;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -133,6 +135,7 @@ impl Daemon {
             disk_free_mb: (phase == Phase::Ready && !ephemeral).then(storage::disk_free_mb).flatten(),
             update_ready,
             progress: (p != NO_PROGRESS).then_some(p),
+            wakes: wake::supported(),
             bt_passkey: self.passkey.lock().unwrap_or_else(|e| e.into_inner()).clone(),
         }
     }
@@ -161,7 +164,8 @@ impl Daemon {
         }
         // 先に保存する。失敗したのに「変更なし」と扱って成功に見せないため
         storage::save_settings(&new)?;
-        self.st().settings = new;
+        self.st().settings = new.clone();
+        wake::arm(&new.schedule);
         Ok(())
     }
 
@@ -182,7 +186,7 @@ impl Daemon {
         Ok(())
     }
 
-    fn handle(&self, req: Request) -> Res<serde_json::Value> {
+    fn handle(self: &Arc<Self>, req: Request) -> Res<serde_json::Value> {
         const NULL: serde_json::Value = serde_json::Value::Null;
         match req {
             Request::Status => return json(self.status()),
@@ -287,13 +291,18 @@ impl Daemon {
                 r?;
                 systemctl(&["reboot", "--no-block"])?;
             }
+            Request::Suspend => {
+                self.need(Phase::Ready)?;
+                let d = self.clone();
+                std::thread::spawn(move || wake::sleep(|| d.st().settings.schedule.clone()));
+            }
             Request::PowerOff => systemctl(&["poweroff", "--no-block"]).map(drop)?,
             Request::Reboot => systemctl(&["reboot", "--no-block"]).map(drop)?,
         }
         Ok(NULL)
     }
 
-    fn serve(&self, mut s: UnixStream) {
+    fn serve(self: &Arc<Self>, mut s: UnixStream) {
         let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
         let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
         let mut line = vec![];
@@ -337,6 +346,11 @@ fn update_loop(d: Arc<Daemon>) {
         };
         std::thread::sleep(Duration::from_secs(if done { 86400 } else { 1800 }));
     }
+}
+
+/// 業務時間外で、次の開始まで3分より長い。
+fn closed_for_long(s: &Schedule) -> bool {
+    schedule::now().is_some_and(|n| s.enabled && !s.is_open(&n) && s.next_start(&n).is_some_and(|(_, w)| w > 3))
 }
 
 fn notify_ready() -> std::io::Result<()> {
@@ -403,6 +417,22 @@ fn main() -> std::process::ExitCode {
     if let Err(e) = notify_ready() {
         eprintln!("notify: {e}");
     }
+
+    // 電源ボタンで切られても次の業務開始に起きるよう、常に予約しておく
+    let w = d.clone();
+    std::thread::spawn(move || loop {
+        let (s, locked) = {
+            let s = w.st();
+            (s.settings.schedule.clone(), s.phase == Phase::Locked)
+        };
+        wake::arm(&s);
+        // 中継ぎで電源が入っただけなら、PIN画面のまま5分で切り、次に備える
+        let up = system::uptime();
+        if locked && s.after == AfterHours::Off && up > 300 && closed_for_long(&s) && w.pin.try_lock().is_ok() {
+            let _ = systemctl(&["poweroff", "--no-block"]);
+        }
+        std::thread::sleep(Duration::from_secs(60));
+    });
 
     let u = d.clone();
     std::thread::spawn(move || update_loop(u));

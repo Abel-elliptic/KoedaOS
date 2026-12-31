@@ -8,7 +8,7 @@ class VM:
         self.ser, self.qmp = f'{self.w}/ser', f'{self.w}/qmp'
         for p in (self.ser, self.qmp):
             if os.path.exists(p): os.unlink(p)
-        a = ['qemu-system-x86_64', '-accel', 'tcg,thread=multi', '-cpu', 'max', '-smp', '3', '-m', str(mem),
+        a = ['qemu-system-x86_64', '-accel', os.environ.get('KOEDA_ACCEL', 'tcg,thread=multi'), '-cpu', 'max', '-smp', '3', '-m', str(mem),
              '-device', 'virtio-vga,xres=1280,yres=720', '-display', 'none', '-audiodev', 'none,id=a',
              '-device', 'intel-hda', '-device', 'hda-output,audiodev=a',
              '-device', 'qemu-xhci,id=x', '-device', 'usb-tablet,bus=x.0', '-device', 'usb-kbd,bus=x.0',

@@ -1,4 +1,7 @@
 //! 画面側とkoedadの間の通信形式と、入力の検査。
+pub mod schedule;
+
+use schedule::Schedule;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -35,6 +38,7 @@ pub struct Settings {
     pub bluetooth: bool,
     /// ALSAのカードID。空なら自動
     pub audio_card: String,
+    pub schedule: Schedule,
 }
 
 impl Default for Settings {
@@ -48,6 +52,7 @@ impl Default for Settings {
             autolock_min: 10,
             bluetooth: false,
             audio_card: String::new(),
+            schedule: Schedule::default(),
         }
     }
 }
@@ -81,7 +86,7 @@ impl Settings {
         {
             return Err("audio_card");
         }
-        Ok(())
+        self.schedule.validate()
     }
 }
 
@@ -139,6 +144,8 @@ pub enum Request {
     UpdateApply,
     /// 全データの消去
     FactoryReset { pin: String },
+    /// 次の業務開始に起きるよう予約してスリープする
+    Suspend,
     PowerOff,
     Reboot,
 }
@@ -165,6 +172,8 @@ pub struct Status {
     pub update_ready: Option<String>,
     /// 導入・更新の進み具合(%)
     pub progress: Option<u8>,
+    /// 決めた時刻に自分で起きられる機器か
+    pub wakes: bool,
     /// Bluetoothキーボードで入力してもらう番号
     pub bt_passkey: Option<String>,
 }

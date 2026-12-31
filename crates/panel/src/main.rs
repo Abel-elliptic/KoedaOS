@@ -4,6 +4,7 @@ mod draw;
 mod sandbox;
 
 use draw::{Canvas, Font};
+use koeda_common::schedule::{self, AfterHours};
 use koeda_common::{call, Phase, Request, Status};
 use rustix::event::{poll, PollFd, PollFlags};
 use std::io::{Read, Write};
@@ -211,32 +212,160 @@ fn apply_scale(percent: u16) {
     }
 }
 
-/// 無操作での画面消灯とロック。設定が変わるたびに起動し直す。
-fn idle(minutes: u16, ephemeral: bool) -> Option<Child> {
+/// 業務時間の予定から見た、いまの状態。
+#[derive(Clone, Copy, PartialEq)]
+enum Hours {
+    /// 予定を使わない
+    Free,
+    Open,
+    Closed,
+}
+
+fn hours(s: &Status) -> Hours {
+    let p = &s.settings.schedule;
+    match schedule::now() {
+        Some(n) if p.enabled => if p.is_open(&n) { Hours::Open } else { Hours::Closed },
+        _ => Hours::Free,
+    }
+}
+
+/// 業務時間外は、この秒数だけ操作がなければ片付ける。
+const CLOSE_AFTER: &str = "300";
+const SCREEN_OFF: &str = "/usr/bin/wlopm --off '*'";
+const SCREEN_ON: &str = "/usr/bin/wlopm --on '*'";
+
+/// 無操作での画面消灯とロック。設定や時間帯が変わるたびに起動し直す。
+fn idle(minutes: u16, ephemeral: bool, hours: Hours) -> Option<Child> {
     let mut c = Command::new("/usr/bin/swayidle");
     c.arg("-w");
-    let off = "/usr/bin/wlopm --off '*'";
-    let on = "/usr/bin/wlopm --on '*'";
     let secs = if minutes == 0 { 900 } else { minutes as u32 * 60 };
-    if minutes != 0 && !ephemeral {
-        c.args(["timeout", &secs.to_string(), "/usr/bin/koeda-panel lock"]);
+    match hours {
+        Hours::Open => {}
+        Hours::Closed => {
+            c.args(["timeout", CLOSE_AFTER, "/usr/bin/koeda-panel close", "resume", SCREEN_ON]);
+        }
+        Hours::Free => {
+            if minutes != 0 && !ephemeral {
+                c.args(["timeout", &secs.to_string(), "/usr/bin/koeda-panel lock"]);
+            }
+            c.args(["timeout", &(secs + 10).to_string(), SCREEN_OFF, "resume", SCREEN_ON]);
+        }
     }
-    c.args(["timeout", &(secs + 10).to_string(), off, "resume", on]);
     if !ephemeral {
         c.args(["before-sleep", "/usr/bin/koeda-panel lock"]);
     }
     c.spawn().ok()
 }
 
+fn screen(cmd: &str) {
+    let _ = Command::new("/bin/sh").args(["-c", cmd]).status();
+}
+
+/// 動いているロック画面の本体。PINの照合用の子プロセスは含めない。
+/// 子に解除の合図を送ると、本体が異常終了して画面が真っ黒のままになる。
+fn swaylock() -> Option<rustix::process::Pid> {
+    let comm = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default().trim().to_string();
+    std::fs::read_dir("/proc").ok()?.flatten().find_map(|e| {
+        let pid = e.file_name().into_string().ok()?;
+        if comm(&pid) != "swaylock" {
+            return None;
+        }
+        // statの4番目が親。名前に括弧や空白があってもよいよう、最後の括弧から数える
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let parent = stat.rsplit(')').next()?.split_whitespace().nth(1)?.to_string();
+        (comm(&parent) != "swaylock").then(|| pid.parse().ok().and_then(rustix::process::Pid::from_raw))?
+    })
+}
+
+/// 業務終了による自動ロックの印。手動のロックは、朝になっても自動では開けない。
+fn mark() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::Path::new(&d).join("koeda-closed"))
+}
+
 fn lock() -> ExitCode {
+    if swaylock().is_some() {
+        return ExitCode::SUCCESS;
+    }
+    if let Some(m) = mark() {
+        let _ = std::fs::remove_file(m);
+    }
     match call::<Status>(&Request::Status, Duration::from_secs(5)) {
         // PINがないお試し中にロックすると開けられなくなる
         Ok(s) if s.phase == Phase::Ready && !s.ephemeral => {
-            let e = Command::new("/usr/bin/swaylock").args(["-f", "-C", "/etc/swaylock/config"]).exec();
-            eprintln!("swaylock: {e}");
-            ExitCode::FAILURE
+            // ロックが済むまで待つ。見張り役(locker)は残って動き続ける
+            let Ok(mut c) = Command::new("/usr/bin/koeda-panel").arg("locker").stdin(Stdio::null()).stdout(Stdio::piped()).process_group(0).spawn() else {
+                return ExitCode::FAILURE;
+            };
+            let ready = c.stdout.take().is_some_and(|mut o| o.read_exact(&mut [0]).is_ok());
+            if ready { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         _ => ExitCode::SUCCESS,
+    }
+}
+
+/// ロック画面を動かし、正しく解除されずに終わったら掛け直す。放っておくと真っ黒のまま操作できない。
+fn locker() -> ExitCode {
+    let mut out = Some(std::io::stdout());
+    loop {
+        match Command::new("/usr/bin/swaylock").args(["-C", "/etc/swaylock/config", "--ready-fd", "1"]).stdout(Stdio::piped()).spawn() {
+            Ok(mut c) => {
+                if c.stdout.take().is_some_and(|mut o| o.read_exact(&mut [0]).is_ok()) {
+                    if let Some(mut o) = out.take() {
+                        let _ = o.write_all(b"x").and_then(|_| o.flush());
+                    }
+                }
+                if c.wait().is_ok_and(|s| s.success()) {
+                    return ExitCode::SUCCESS;
+                }
+            }
+            Err(e) => eprintln!("swaylock: {e}"),
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// 業務時間外の片付け。ロックしてから、設定どおりに画面を消す・スリープする・電源を切る。
+fn close() -> ExitCode {
+    let Ok(s) = call::<Status>(&Request::Status, Duration::from_secs(5)) else { return ExitCode::FAILURE };
+    if hours(&s) != Hours::Closed {
+        return ExitCode::SUCCESS;
+    }
+    if !s.ephemeral && swaylock().is_none() {
+        let locked = Command::new("/usr/bin/koeda-panel").arg("lock").status().is_ok_and(|r| r.success());
+        if let (true, Some(m)) = (locked, mark()) {
+            let _ = std::fs::write(m, "");
+        }
+    }
+    let p = &s.settings.schedule;
+    // 開始の直前に切ると、起きる予約が間に合わない
+    let soon = schedule::now().and_then(|n| p.next_start(&n)).is_some_and(|(_, wait)| wait <= 3);
+    // 自分で起きられない機器と、消えて困るお試し中は、画面を消すだけにする
+    let r = match p.after {
+        AfterHours::Sleep if !soon && s.wakes => {
+            // 中継ぎで起きたときに画面がつかないよう、先に消す
+            screen(SCREEN_OFF);
+            call::<()>(&Request::Suspend, Duration::from_secs(10))
+        }
+        AfterHours::Off if !soon && s.wakes && !s.ephemeral => call::<()>(&Request::PowerOff, Duration::from_secs(10)),
+        _ => {
+            screen(SCREEN_OFF);
+            Ok(())
+        }
+    };
+    if let Err(e) = r {
+        eprintln!("close: {e}");
+        screen(SCREEN_OFF);
+    }
+    ExitCode::SUCCESS
+}
+
+/// 業務開始。画面をつけ、業務終了で自動ロックしたものだけを開ける。
+fn open_up() {
+    screen(SCREEN_ON);
+    if mark().is_some_and(|m| std::fs::remove_file(m).is_ok()) {
+        if let Some(p) = swaylock() {
+            let _ = rustix::process::kill_process(p, rustix::process::Signal::USR1);
+        }
     }
 }
 
@@ -256,12 +385,13 @@ fn verify_pin() -> ExitCode {
     }
 }
 
-fn status_thread(wake: OwnedFd) -> mpsc::Receiver<(Status, String)> {
+fn status_thread(wake: OwnedFd) -> mpsc::Receiver<(Status, String, Hours)> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || loop {
         if let Ok(s) = call::<Status>(&Request::Status, Duration::from_secs(10)) {
             let c = clock(s.settings.lang == "ja");
-            if tx.send((s, c)).is_err() || rustix::io::write(&wake, b"x").is_err() {
+            let h = hours(&s);
+            if tx.send((s, c, h)).is_err() || rustix::io::write(&wake, b"x").is_err() {
                 return;
             }
         }
@@ -313,7 +443,7 @@ fn panel() -> Result<(), Box<dyn std::error::Error>> {
     call::<()>(&Request::SessionReady, Duration::from_secs(20)).map_err(|e| format!("session_ready: {e}"))?;
 
     let mut idle_child: Option<Child> = None;
-    let mut applied: Option<(u16, u16, bool)> = None;
+    let mut applied: Option<(u16, u16, bool, Hours)> = None;
     while !p.closed {
         queue.dispatch_pending(&mut p)?;
         if p.dirty {
@@ -334,17 +464,20 @@ fn panel() -> Result<(), Box<dyn std::error::Error>> {
         }
         if st.contains(PollFlags::IN) {
             let _ = rustix::io::read(&rd, &mut [0u8; 16]);
-            while let Ok((s, clock)) = rx.try_recv() {
-                let now = (s.settings.scale, s.settings.autolock_min, s.ephemeral);
+            while let Ok((s, clock, hours)) = rx.try_recv() {
+                let now = (s.settings.scale, s.settings.autolock_min, s.ephemeral, hours);
                 if applied != Some(now) {
                     if applied.is_none_or(|a| a.0 != now.0) {
                         apply_scale(now.0);
+                    }
+                    if hours == Hours::Open && applied.is_none_or(|a| a.3 != Hours::Open) {
+                        open_up();
                     }
                     if let Some(mut c) = idle_child.take() {
                         let _ = c.kill();
                         let _ = c.wait();
                     }
-                    idle_child = idle(now.1, now.2);
+                    idle_child = idle(now.1, now.2, now.3);
                     applied = Some(now);
                 }
                 p.dirty |= p.clock != clock || p.status.as_ref().is_none_or(|o| shown(o) != shown(&s));
@@ -368,6 +501,8 @@ fn shown(s: &Status) -> (bool, bool, Option<&str>, Option<u8>, bool, bool, Optio
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("lock") => lock(),
+        Some("close") => close(),
+        Some("locker") => locker(),
         Some("verify-pin") => verify_pin(),
         None => match panel() {
             Ok(()) => ExitCode::SUCCESS,
