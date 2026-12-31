@@ -118,14 +118,14 @@ $('lock').onclick=()=>$('secret').focus();
 {let o;const p=$('win').firstChild;p.onpointerdown=e=>{const k=scale();o=[e.clientX/k-$('win').offsetLeft,e.clientY/k-$('win').offsetTop];p.setPointerCapture(e.pointerId)};p.onpointermove=e=>{if(o){const k=scale();$('win').style.left=Math.max(-600,Math.min(1100,e.clientX/k-o[0]))+'px';$('win').style.top=Math.max(0,Math.min(640,e.clientY/k-o[1]))+'px'}};p.onpointerup=()=>o=null}
 addEventListener('keydown',e=>{if(e.metaKey&&e.key==='l'){e.preventDefault();lock()}});
 /* ブラウザの中身(見本) */
-const items=['りんご','みかん','ぶどう','もも','なし'],shops=['高崎店','前橋店','桐生店'];
+const items=['りんご','みかん','ぶどう','もも','なし'],shops=['A店','B店','C店'];
 const rows=[['日付','店舗','商品','数量','単価','金額'],...Array.from({length:200},(_,i)=>{const q=3+i*7%23,p=120+i%5*60;return [`2027/01/${two2(1+i%28)}`,shops[i%3],items[i%5],q,p,q*p]})];
 function two2(n){return String(n).padStart(2,'0')}
 function sheet(){const t=document.createElement('table'),h=t.createTHead().insertRow();['',...'ABCDEFGH'].forEach(c=>{const e=document.createElement('th');e.textContent=c;h.append(e)});const b=t.createTBody();
  rows.forEach((r,i)=>{const tr=b.insertRow(),n=document.createElement('th');n.textContent=i+1;n.style.top='auto';tr.append(n);for(let c=0;c<8;c++){const d=tr.insertCell();d.textContent=r[c]??'';d.contentEditable='plaintext-only';d.dataset.c='ABCDEFGH'[c]+(i+1);if(typeof r[c]==='number')d.className='n';d.oninput=()=>{r[c]=d.textContent;$('val').textContent=d.textContent}}});
  t.onfocusin=e=>{t.querySelector('.s')?.classList.remove('s');e.target.classList.add('s');$('cell').textContent=e.target.dataset.c;$('val').textContent=e.target.textContent};
  t.onkeydown=e=>{const tr=e.target.parentNode,k=e.target.cellIndex,to=e.key==='Enter'||e.key==='ArrowDown'?tr.nextSibling:e.key==='ArrowUp'?tr.previousSibling:0;if(to&&!e.isComposing){e.preventDefault();to.cells[k].focus()}};return t}
-function app(){const d=document.createElement('div');d.id='app';d.innerHTML='<h1>今日の予定</h1><ul>'+[['9:00〜9:30','朝礼'],['10:00〜11:00','高崎店 在庫の確認'],['13:00〜14:30','売上の集計'],['16:00〜16:30','翌日の準備']].map(x=>`<li><b>${x[0]}</b>${x[1]}</li>`).join('')+'</ul>';return d}
+function app(){const d=document.createElement('div');d.id='app';d.innerHTML='<h1>今日の予定</h1><ul>'+[['9:00〜9:30','朝礼'],['10:00〜11:00','A店 在庫の確認'],['13:00〜14:30','売上の集計'],['16:00〜16:30','翌日の準備']].map(x=>`<li><b>${x[0]}</b>${x[1]}</li>`).join('')+'</ul>';return d}
 const views=[sheet(),app()];
 function tab(i){$('t0').className=i?'':'on';$('t1').className=i?'on':'';$('fx').hidden=!!i;$('url').textContent=i?'今日の予定(GASの画面の見本)':'売上一覧(スプレッドシートの見本)';$('body').replaceChildren(views[i])}
 $('t0').onclick=()=>tab(0);$('t1').onclick=()=>tab(1);tab(0);

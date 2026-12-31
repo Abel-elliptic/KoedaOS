@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><!-- 宣伝画像の元。promo.cjsで画像にする -->
+<style>
+*{box-sizing:border-box;margin:0}
+section{position:relative;overflow:hidden;background:#0c0c0c;color:#fff;font-family:"M PLUS 1";font-weight:300;font-feature-settings:"palt"}
+.bg{position:absolute;inset:0;background:url(../rootfs/usr/share/koeda/wallpaper.jpg) no-repeat}
+.logo{position:absolute;display:block}
+h1{font-weight:300;letter-spacing:.02em;line-height:1.35}
+p{color:#c4c4c4;line-height:1.7}
+small{position:absolute;color:#a2a2a2;font-size:18px;line-height:1.5}
+#wide{width:1280px;height:640px}#wide .bg{background-size:1280px;background-position:0 -80px}
+#wide .t{position:absolute;left:690px;top:236px}
+#square{width:1080px;height:1080px}#square .bg{background-size:1700px;background-position:0 390px;transform:scaleX(-1)}
+#square .shade{position:absolute;inset:0;background:linear-gradient(#0c0c0c 37%,#0c0c0c00 72%)}
+#feature{width:1600px;height:900px;background:#111}
+#feature .shot{position:absolute;border-radius:6px;box-shadow:0 30px 80px #000c}
+dl{display:grid;row-gap:30px}dt{font-size:30px}dd{margin:4px 0 0;font-size:20px;color:#b4b4b4}
+</style>
+<section id="wide"><div class="bg"></div><div class="t"><img src="logo-white.svg" width="330" style="display:block;margin:0 0 34px -10px">
+<h1 style="font-size:44px">ブラウザだけの、<br>小さなOS。</h1></div></section>
+<section id="square"><div class="bg"></div><div class="shade"></div>
+<img class="logo" src="logo-white.svg" width="230" style="left:72px;top:64px">
+<div style="position:absolute;left:80px;top:200px"><h1 style="font-size:44px">RAM 1GBのうち、</h1>
+<div style="font:100 200px/1 Outfit,'M PLUS 1';margin:6px 0 0 -8px;letter-spacing:-.02em">699<span style="font-size:84px;letter-spacing:0;margin-left:14px">MB</span></div>
+<h1 style="font-size:44px;margin-top:10px">をブラウザのために空ける。</h1></div>
+<small style="left:82px;top:590px">KoedaOS 1.0.0、起動直後(PIN画面)の空きメモリ。仮想マシンでの計測</small></section>
+<section id="feature"><img class="logo" src="logo-white.svg" width="250" style="left:80px;top:66px">
+<h1 style="position:absolute;left:90px;top:196px;font-size:44px">ひらくのは、<br>ブラウザだけ。</h1>
+<dl style="position:absolute;left:90px;top:376px"><div><dt>PINを入れると、ブラウザが開く</dt><dd>アプリの追加も、印刷もない</dd></div><div><dt>決めた時間だけ、画面がつく</dt><dd>曜日、祝日、年末年始まで指定できる</dd></div><div><dt>保存する内容は、暗号化</dt><dd>システム本体は読み取り専用</dd></div></dl>
+<img class="shot" src="SHOT1" style="left:690px;top:90px;width:1000px"><img class="shot" src="SHOT2" style="left:850px;top:330px;width:660px">
+<small style="left:90px;bottom:44px">画面は「お試しページ」のもので、表の中身は見本です。</small></section>
